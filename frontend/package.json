@@ -1,0 +1,12 @@
+{
+  "name": "tabo-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tailwindcss -i ./assets/tailwind.css -o ./assets/tailwind-build.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}
