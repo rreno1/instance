@@ -17,6 +17,8 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    protected $attributes = ['role' => 'customer', 'is_admin' => false];
+
     /**
      * Get the attributes that should be cast.
      *

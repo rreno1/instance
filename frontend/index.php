@@ -1,5 +1,8 @@
 <?php $title = 'Browse local shops'; $current = '/'; require __DIR__ . '/components/layout.php'; ?>
 <header class="mb-6"><p class="eyebrow">Local food and goods</p><h1>Order from nearby shops</h1><p class="muted">Choose a shop for pickup or shop delivery.</p></header>
+<?php if (($taboSession['role'] ?? null) === null): ?>
+<p class="muted mb-4">Want to register a store? Contact the Tabo administrator to request an invitation.</p>
+<?php endif; ?>
 <div class="columns">
   <section class="panel stack" aria-labelledby="shop-title">
     <h2 id="shop-title">Shops and menu</h2>
@@ -13,6 +16,7 @@
       <label>Fulfillment <select id="method" name="method" required></select></label>
       <label>Contact phone <input name="phone" type="tel" autocomplete="tel" maxlength="32" required></label>
       <label id="address-field" hidden>Delivery address <textarea name="delivery_address" autocomplete="street-address" maxlength="500"></textarea></label>
+      <p id="saved-payment" class="muted" hidden></p>
       <label>Note (optional) <textarea name="note" maxlength="500"></textarea></label>
       <button id="place" class="button" type="submit">Place order</button>
       <p id="checkout-hint" class="muted">Review the total before placing your order.</p>
@@ -79,7 +83,9 @@ function renderCatalog() {
   })).filter((shop) => shop.items.length);
   catalog.innerHTML = matches.length ? matches.map((shop) => `
     <article class="panel">
-      <h3>${safe(shop.name)}</h3>
+      ${shop.cover_image_url ? '<img class="store-cover" loading="lazy" src="' + safe(shop.cover_image_url) + '" alt="">' : ''}
+      <div class="row">${shop.profile_image_url ? '<img class="store-profile" loading="lazy" src="' + safe(shop.profile_image_url) + '" alt="">' : ''}
+      <h3>${safe(shop.name)}</h3></div>
       <p class="muted">${safe(shop.description)}</p>
       <p class="muted">${shop.offers_pickup ? 'Pickup' : ''}${shop.offers_pickup && shop.offers_delivery ? ' · ' : ''}${shop.offers_delivery ? 'Shop delivery' : ''}</p>
       <ul class="list">${shop.items.map((item) => `
@@ -120,6 +126,20 @@ function renderCart() {
   placeButton.disabled = pending || !shop || !methodField.value;
   placeButton.textContent = pending ? 'Placing order…' : 'Place order';
 }
+sessionReady.then(async () => {
+  if (sessionUser?.role !== 'customer' || !sessionUser.onboarding_complete) return;
+  try {
+    const response = await fetch('/api/v1/customer/profile', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    if (!response.ok) return;
+    const { profile } = await response.json();
+    if (!profile) return;
+    if (!form.elements.phone.value) form.elements.phone.value = profile.phone || '';
+    if (!form.elements.delivery_address.value) form.elements.delivery_address.value = profile.address || '';
+    const payment = document.querySelector('#saved-payment');
+    payment.textContent = 'Pay the store directly · ' + (profile.payment_preference === 'e_wallet' ? 'E-wallet preferred' : 'Cash preferred');
+    payment.hidden = false;
+  } catch { /* The user can still enter their contact details manually. */ }
+});
 search.addEventListener('input', renderCatalog);
 catalog.addEventListener('click', (event) => {
   const button = event.target.closest('[data-add]');
@@ -162,6 +182,7 @@ form.addEventListener('submit', async (event) => {
   if (!sessionLoaded) { notify('Could not check your sign-in. Please reload and try again.'); return; }
   if (!signedIn) { notify('Sign in to place your order.'); document.querySelector('#sign-in').focus(); return; }
   if (sessionUser?.email_verified === false) { notify('Verify your email before placing an order.'); document.querySelector('#verify-link').focus(); return; }
+  if (sessionUser?.role !== 'customer') { notify('Use a customer account to place an order.'); return; }
   const payload = { shop_id: shopId, method: methodField.value,
     items: [...cart.entries()].map(([id, line]) => ({ id, quantity: line.quantity })),
     phone: form.elements.phone.value.trim(),

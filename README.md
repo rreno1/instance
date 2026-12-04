@@ -28,10 +28,13 @@ Copy a new environment file only for a fresh install. Use `php artisan test` in 
 
 ## Sign-in and order flow
 
-1. A user signs up and verifies their email with a six-digit code. They can then apply for a seller shop.
-2. An authorized administrator can review and approve the shop.
-3. Customers browse open shops, sign in, and order from one shop at a time. Laravel checks menu items, prices, fulfillment, fees, and repeat submissions.
-4. The seller sees fulfillment details for orders belonging to their own shop and advances each order through the allowed statuses. The buyer sees their own order history.
+1. Customers register, verify their email, sign in, and finish onboarding before ordering. Their selected payment preference is recorded on orders, not processed by Tabo.
+2. Store owners register from a private, expiring admin invitation and submit business proof. They verify their email before admin review, then complete their storefront before opening.
+3. Customers browse stores and products and place orders for pickup or delivery by that store.
+4. Customers and stores use private order conversations. Customers can leave one review for a completed order, and the owning store can read it.
+5. Administrators review documents and approve, reject, or suspend stores; the dashboard, account list, and audit log are restricted to admins.
+
+See [MVP workflows](docs/MVP-WORKFLOWS.md) for the operating boundaries and preview limits.
 
 Authentication uses encrypted Laravel sessions and email/password, with six-digit verification codes and password-reset links. Configure a real mail transport and set `TABO_AUTH_MAIL_READY=true` in the private hosted environment before enabling registration, resend, or recovery. Use `MAIL_MAILER=log` only locally; do not take real credentials in a preview without mail configured. Admin access is assigned separately by a trusted operator. The legacy app and its accounts/orders are not migrated or modified.
 

@@ -10,8 +10,8 @@ final class CatalogController
 {
     public function index(): JsonResponse
     {
-        $shops = Shop::query()->where('status', 'approved')->where('is_open', true)->orderBy('name')->get([
-            'id', 'name', 'description', 'offers_pickup', 'offers_delivery', 'delivery_fee_cents',
+        $shops = Shop::query()->where('status', 'approved')->whereNotNull('onboarded_at')->where('is_open', true)->orderBy('name')->get([
+            'id', 'name', 'description', 'offers_pickup', 'offers_delivery', 'delivery_fee_cents', 'profile_image_path', 'cover_image_path',
         ]);
         $menu = MenuItem::query()->whereIn('shop_id', $shops->pluck('id'))
             ->where('is_available', true)->orderBy('name')->get(['id', 'shop_id', 'name', 'description', 'price_cents'])
@@ -19,6 +19,9 @@ final class CatalogController
         $shops->each(function ($shop) use ($menu): void {
             $shop->offers_pickup = (bool) $shop->offers_pickup;
             $shop->offers_delivery = (bool) $shop->offers_delivery;
+            $shop->profile_image_url = $shop->profile_image_path ? '/api/v1/store-images/'.$shop->id.'/profile' : null;
+            $shop->cover_image_url = $shop->cover_image_path ? '/api/v1/store-images/'.$shop->id.'/cover' : null;
+            $shop->makeHidden(['profile_image_path', 'cover_image_path']);
             $shop->items = $menu->get($shop->id, collect())->values()->all();
         });
 

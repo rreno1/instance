@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\CustomerProfile;
+use App\Models\Shop;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -34,12 +36,23 @@ final class AccountSettings
 
     public static function sessionUser(?User $user): ?array
     {
-        return $user ? [
+        if (! $user) {
+            return null;
+        }
+        $role = $user->is_admin ? 'admin' : ($user->role ?? 'customer');
+        $shop = $role === 'store' ? Shop::query()->where('owner_id', $user->id)->first() : null;
+
+        return [
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
             'is_admin' => (bool) $user->is_admin,
             'email_verified' => $user->hasVerifiedEmail(),
-        ] : null;
+            'role' => $role,
+            'onboarding_complete' => $role === 'customer'
+                ? CustomerProfile::query()->where('customer_id', $user->id)->exists()
+                : ($role === 'admin' || ($shop && $shop->onboarded_at !== null)),
+            'store_status' => $shop?->status,
+        ];
     }
 }

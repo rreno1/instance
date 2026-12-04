@@ -19,7 +19,7 @@ test('sessions expose only presentation fields and token responses are not cache
 
     $user = User::factory()->create(['name' => 'Synthetic customer']);
     $this->actingAs($user)->getJson('/api/v1/session')->assertOk()->assertExactJson([
-        'user' => ['id' => $user->id, 'name' => 'Synthetic customer', 'email' => $user->email, 'is_admin' => false, 'email_verified' => true],
+        'user' => ['id' => $user->id, 'name' => 'Synthetic customer', 'email' => $user->email, 'is_admin' => false, 'email_verified' => true, 'role' => 'customer', 'onboarding_complete' => false, 'store_status' => null],
     ]);
     $token = $this->getJson('/api/v1/csrf-token')->assertOk()->assertJsonStructure(['token']);
     expect($token->headers->get('Cache-Control'))->toContain('no-store');
@@ -33,7 +33,7 @@ test('buyer, seller and admin stay behind the session and role gates', function 
     $unverified = User::factory()->unverified()->create();
     $this->actingAs($unverified)->getJson('/api/v1/orders')->assertForbidden();
     $verified = User::factory()->create();
-    $this->actingAs($verified)->get('/orders')->assertOk();
+    $this->actingAs($verified)->get('/orders')->assertRedirect('/onboarding');
     $this->get('/admin')->assertForbidden();
     $this->get('/auth/google')->assertNotFound();
 });

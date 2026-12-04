@@ -9,19 +9,28 @@ use Illuminate\Validation\ValidationException;
 
 final class ShopController
 {
+    private const SETTINGS = ['id', 'name', 'description', 'status', 'offers_pickup', 'offers_delivery',
+        'delivery_fee_cents', 'is_open', 'pickup_address', 'contact_phone'];
+
     public function show(Request $request): JsonResponse
     {
-        $shop = DB::table('shops')->where('owner_id', $request->user()->id)->first();
+        $shop = $this->shop($request->user()->id);
 
-        return response()->json(['shop' => $shop, 'items' => $shop ? DB::table('menu_items')->where('shop_id', $shop->id)->orderBy('name')->get() : []]);
+        return response()->json([
+            'shop' => $shop,
+            'items' => DB::table('menu_items')->where('shop_id', $shop->id)->orderBy('name')->get(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request): JsonResponse
     {
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:120'], 'description' => ['nullable', 'string', 'max:1000'],
-            'offers_pickup' => ['required', 'boolean'], 'offers_delivery' => ['required', 'boolean'],
-            'delivery_fee_cents' => ['required', 'integer', 'min:0', 'max:10000000'],
+            'name' => ['required', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'offers_pickup' => ['required', 'boolean'],
+            'pickup_address' => ['nullable', 'string', 'max:500'],
+            'offers_delivery' => ['required', 'boolean'],
+            'delivery_fee_cents' => ['required', 'integer', 'min:0', 'max:1000000'],
             'is_open' => ['required', 'boolean'],
         ]);
         if (! $input['offers_pickup'] && ! $input['offers_delivery']) {
@@ -30,25 +39,19 @@ final class ShopController
         if (! $input['offers_delivery']) {
             $input['delivery_fee_cents'] = 0;
         }
-        $owner = $request->user()->id;
-        [$shop, $created] = DB::transaction(function () use ($owner, $input): array {
-            $input['updated_at'] = now();
-            DB::table('users')->where('id', $owner)->lockForUpdate()->first();
-            $shop = DB::table('shops')->where('owner_id', $owner)->lockForUpdate()->first();
-            $created = ! $shop;
-            if ($created) {
-                $input['is_open'] = false;
-                $id = DB::table('shops')->insertGetId($input + ['owner_id' => $owner, 'created_at' => now()]);
-            } else {
-                $id = $shop->id;
-                $input['is_open'] = $shop->status === 'approved' && $input['is_open'];
-                DB::table('shops')->where('id', $id)->update($input);
-            }
 
-            return [DB::table('shops')->find($id), $created];
+        $shop = DB::transaction(function () use ($request, $input): object {
+            $shop = $this->shop($request->user()->id, true);
+            $pickupAddress = array_key_exists('pickup_address', $input) ? $input['pickup_address'] : $shop->pickup_address;
+            if ($input['offers_pickup'] && ! $pickupAddress) {
+                throw ValidationException::withMessages(['offers_pickup' => 'Add a pickup address before offering pickup.']);
+            }
+            DB::table('shops')->where('id', $shop->id)->update($input + ['updated_at' => now()]);
+
+            return $this->shop($request->user()->id);
         }, 3);
 
-        return response()->json(['shop' => $shop], $created ? 201 : 200);
+        return response()->json(['shop' => $shop]);
     }
 
     public function createItem(Request $request): JsonResponse
@@ -64,22 +67,34 @@ final class ShopController
     private function saveItem(Request $request, ?int $id): JsonResponse
     {
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:120'], 'description' => ['nullable', 'string', 'max:1000'],
+            'name' => ['required', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:1000'],
             'price_cents' => ['required', 'integer', 'min:1', 'max:100000000'],
             'is_available' => ['required', 'boolean'],
         ]);
-        $shop = DB::table('shops')->where('owner_id', $request->user()->id)->first();
-        abort_unless($shop, 404);
-        $input['updated_at'] = now();
-        $created = $id === null;
-        if ($created) {
-            $id = DB::table('menu_items')->insertGetId($input + ['shop_id' => $shop->id, 'created_at' => now()]);
-        } else {
-            $item = DB::table('menu_items')->where('id', $id)->where('shop_id', $shop->id);
-            abort_unless($item->exists(), 404);
-            $item->update($input);
-        }
 
-        return response()->json(['item' => DB::table('menu_items')->find($id)], $created ? 201 : 200);
+        return DB::transaction(function () use ($request, $input, $id): JsonResponse {
+            $shop = $this->shop($request->user()->id, true);
+            $input['updated_at'] = now();
+            $created = $id === null;
+            if ($created) {
+                $id = DB::table('menu_items')->insertGetId($input + ['shop_id' => $shop->id, 'created_at' => now()]);
+            } else {
+                $item = DB::table('menu_items')->where('id', $id)->where('shop_id', $shop->id);
+                abort_unless($item->exists(), 404);
+                $item->update($input);
+            }
+
+            return response()->json(['item' => DB::table('menu_items')->find($id)], $created ? 201 : 200);
+        }, 3);
+    }
+
+    private function shop(int $owner, bool $lock = false): object
+    {
+        $shop = DB::table('shops')->where('owner_id', $owner)->where('status', 'approved')->whereNotNull('onboarded_at')
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first(self::SETTINGS);
+        abort_unless($shop, 403, 'This store is not active.');
+
+        return $shop;
     }
 }

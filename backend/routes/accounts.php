@@ -12,9 +12,7 @@ Route::prefix('auth')->group(function (): void {
     Route::post('forgot-password', [PasswordResetController::class, 'store'])->middleware('throttle:3,1,forgot');
     Route::post('reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:5,1,reset');
 
-    Route::middleware('auth')->group(function (): void {
-        Route::post('verify-email', [EmailVerificationController::class, 'update'])->middleware('throttle:10,1,verify');
-        Route::post('resend-verification', [EmailVerificationController::class, 'store'])->middleware('throttle:1,1,resend');
-        Route::post('logout', [AuthenticatedSessionController::class, 'destroy']);
-    });
+    Route::post('verify-email', [EmailVerificationController::class, 'update'])->middleware('throttle:10,1,verify');
+    Route::post('resend-verification', [EmailVerificationController::class, 'store'])->middleware('throttle:5,1,resend');
+    Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->middleware('auth');
 });

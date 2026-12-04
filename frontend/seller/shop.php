@@ -7,6 +7,7 @@
     <p id="shop-status" class="muted"></p>
     <label>Name <input name="name" maxlength="100" required></label>
     <label>Description <textarea name="description" maxlength="1000"></textarea></label>
+    <label>Pickup address <textarea name="pickup_address" maxlength="500"></textarea></label>
     <label class="choice"><input name="offers_pickup" type="checkbox"> Offer pickup</label>
     <label class="choice"><input name="offers_delivery" type="checkbox"> Offer delivery</label>
     <label>Delivery fee (₱) <input name="fee" type="number" min="0" step=".01" required></label>
@@ -49,6 +50,7 @@ function resetItem() {
 function showShop(shop) {
   shopForm.elements.name.value = shop?.name ?? '';
   shopForm.elements.description.value = shop?.description ?? '';
+  shopForm.elements.pickup_address.value = shop?.pickup_address || '';
   shopForm.elements.offers_pickup.checked = shop ? Boolean(shop.offers_pickup) : true;
   shopForm.elements.offers_delivery.checked = Boolean(shop?.offers_delivery);
   shopForm.elements.is_open.checked = Boolean(shop?.is_open);
@@ -95,7 +97,8 @@ shopForm.addEventListener('submit', async (event) => {
   if (!pickup && !delivery) { manageMessage('Offer pickup, delivery, or both.'); return; }
   const payload = {
     name: shopForm.elements.name.value.trim(), description: shopForm.elements.description.value.trim() || null,
-    offers_pickup: pickup, offers_delivery: delivery, delivery_fee_cents: delivery ? cents(shopForm.elements.fee.value) : 0,
+    offers_pickup: pickup, pickup_address: shopForm.elements.pickup_address.value.trim() || null,
+    offers_delivery: delivery, delivery_fee_cents: delivery ? cents(shopForm.elements.fee.value) : 0,
     is_open: shopForm.elements.is_open.checked,
   };
   const button = event.submitter;

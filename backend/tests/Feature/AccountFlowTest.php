@@ -25,20 +25,30 @@ final class AccountFlowTest extends TestCase
             'password' => $password,
             'password_confirmation' => $password,
             'is_admin' => true,
-        ])->assertCreated()->assertJsonPath('user.email_verified', false)->assertJsonPath('user.is_admin', false);
+        ])->assertCreated()->assertJsonMissingPath('user');
         $user = User::where('email', 'example@tabo.test')->firstOrFail();
-        $this->assertAuthenticatedAs($user);
-        $this->getJson('/api/v1/orders')->assertForbidden();
+        $this->assertGuest();
+        $this->assertSame('customer', $user->role);
+        $this->assertFalse($user->is_admin);
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => $password])->assertUnprocessable();
         $code = Notification::sent($user, VerifyAccountCode::class)->first()->code;
         $this->assertMatchesRegularExpression('/^[0-9]{6}$/', $code);
         $this->assertNotSame($code, DB::table('email_verification_codes')->where('user_id', $user->id)->value('digest'));
         $this->postJson('/api/v1/auth/verify-email', ['email' => $user->email, 'code' => $code])
-            ->assertOk()->assertJsonPath('user.email_verified', true);
+            ->assertOk();
+        $this->assertGuest();
         $this->assertDatabaseMissing('email_verification_codes', ['user_id' => $user->id]);
-        $this->getJson('/api/v1/orders')->assertOk();
-        $this->postJson('/api/v1/auth/logout')->assertOk();
+        $this->postJson('/api/v1/auth/verify-email', ['email' => $user->email, 'code' => $code])->assertUnprocessable();
         $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => $password])
-            ->assertOk()->assertJsonPath('user.email_verified', true);
+            ->assertOk()->assertJsonPath('user.email_verified', true)->assertJsonPath('user.onboarding_complete', false);
+        $this->getJson('/api/v1/orders')->assertForbidden();
+        $this->get('/')->assertRedirect('/onboarding');
+        $this->getJson('/api/v1/customer/profile')->assertOk()->assertJsonPath('profile', null);
+        $this->putJson('/api/v1/customer/profile', [
+            'name' => 'Example Person', 'phone' => '09123456789', 'payment_preference' => 'e_wallet',
+        ])->assertOk()->assertJsonPath('profile.address', null);
+        $this->getJson('/api/v1/session')->assertOk()->assertJsonPath('user.onboarding_complete', true);
+        $this->getJson('/api/v1/orders')->assertOk();
     }
 
     public function test_reset_link_changes_password_and_revokes_sessions(): void

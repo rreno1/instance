@@ -52,6 +52,7 @@ require __DIR__ . '/layout.php';
     <?php if ($authMode === 'login'): ?>
       <a href="/auth/register">Create an account</a>
       <a href="/auth/forgot-password">Forgot password?</a>
+      <a href="/auth/verify-email">Verify email</a>
     <?php else: ?>
       <a href="/auth/login">Back to sign in</a>
     <?php endif; ?>
@@ -68,10 +69,13 @@ function showAuthMessage(text) {
   authMessage.hidden = !text;
   authMessage.textContent = text;
 }
-if (authMode === 'verify-email') {
-  sessionReady.then(() => {
-    if (!authEmail.value && sessionUser?.email) authEmail.value = sessionUser.email;
-  });
+if (authMode === 'verify-email' || authMode === 'login') {
+  try {
+    authEmail.value = sessionStorage.getItem('tabo.verification-email') || '';
+  } catch {}
+}
+function rememberVerificationEmail() {
+  try { sessionStorage.setItem('tabo.verification-email', authEmail.value.trim()); } catch {}
 }
 if (authMode === 'reset-password') {
   const params = new URLSearchParams(location.search);
@@ -82,6 +86,9 @@ if (authMode === 'reset-password') {
     authForm.querySelector('button').disabled = true;
     showAuthMessage('Open the reset link from your email, or request a new one.');
   }
+}
+if (authMode === 'login' && new URLSearchParams(location.search).get('verified') === '1') {
+  showAuthMessage('Email verified. You can now sign in.');
 }
 async function sendAuth(action, fields) {
   const tokenResponse = await fetch('/api/v1/csrf-token', { headers: { Accept: 'application/json' } });
@@ -111,9 +118,25 @@ async function submitAuth(action, fields) {
   availableButtons.forEach((button) => { button.disabled = true; });
   try {
     const { response, data } = await sendAuth(action, fields);
-    if (!response.ok) throw new Error(data.message || 'Could not complete your request.');
-    if (action === 'register' || (action === 'login' && data.user?.email_verified === false)) {
+    if (action === 'login' && response.status === 403 && (data.code === 'email_not_verified' || data.code === 'email_unverified' || data.code === 'EMAIL_UNVERIFIED' || data.requires_verification)) {
+      rememberVerificationEmail();
       location.assign('/auth/verify-email');
+      return;
+    }
+    if (!response.ok) throw new Error(data.message || 'Could not complete your request.');
+    if (action === 'register') {
+      rememberVerificationEmail();
+      location.assign('/auth/verify-email');
+    } else if (action === 'verify-email') {
+      location.assign('/auth/login?verified=1');
+    } else if (action === 'login') {
+      try { sessionStorage.removeItem('tabo.verification-email'); } catch {}
+      const user = data.user;
+      if (user?.role === 'admin') location.assign('/admin');
+      else if (user?.role === 'store') location.assign(
+        user.store_status === 'approved' && user.onboarding_complete ? '/seller/orders' : '/store/application',
+      );
+      else location.assign(user?.onboarding_complete === false ? '/onboarding' : '/');
     } else if (action === 'forgot-password') {
       showAuthMessage(data.message || 'If an account exists for this email, a reset link will be sent.');
     } else if (action === 'resend-verification') {

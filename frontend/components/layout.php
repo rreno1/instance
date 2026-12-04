@@ -20,7 +20,16 @@ $nonceAttr = isset($taboNonce) ? ' nonce="' . htmlspecialchars($taboNonce, ENT_Q
   <div class="shell header-inner">
     <a class="brand" href="/" aria-label="Tabo home">tabo<span>.</span></a>
     <nav aria-label="Main navigation">
-      <?php foreach (['/' => 'Browse', '/orders' => 'My orders', '/seller/orders' => 'Seller'] as $path => $label): ?>
+      <?php
+      $menu = match ($taboSession['role'] ?? null) {
+        'admin' => ['/' => 'Browse', '/admin' => 'Admin'],
+        'store' => !empty($taboSession['onboarding_complete']) && ($taboSession['store_status'] ?? null) === 'approved'
+          ? ['/' => 'Browse', '/seller/orders' => 'Store', '/seller/reviews' => 'Reviews', '/messages' => 'Messages']
+          : ['/' => 'Browse', '/store/application' => 'My store'],
+        'customer' => ['/' => 'Browse', '/orders' => 'My orders', '/messages' => 'Messages'],
+        default => ['/' => 'Browse'],
+      };
+      foreach ($menu as $path => $label): ?>
         <a href="<?= $path ?>"<?= $current === $path ? ' aria-current="page"' : '' ?>><?= $label ?></a>
       <?php endforeach; ?>
     </nav>
@@ -61,7 +70,11 @@ const sessionReady = (async () => {
     document.querySelector('#sign-in').hidden = signedIn;
     document.querySelector('#sign-out').hidden = !signedIn;
     document.querySelector('#verify-link').hidden = user?.email_verified !== false;
-    if (user?.is_admin) {
+    if (user?.role === 'customer' && user.email_verified && user.onboarding_complete === false && location.pathname !== '/onboarding') {
+      location.replace('/onboarding');
+      return;
+    }
+    if (user?.is_admin && !document.querySelector('.header-inner nav a[href="/admin"]')) {
       const admin = document.createElement('a');
       admin.href = '/admin';
       admin.textContent = 'Admin';

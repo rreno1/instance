@@ -15,4 +15,5 @@ Route::prefix('v1')->middleware(['web', 'throttle:120,1'])->group(function (): v
 
     require __DIR__.'/accounts.php';
     require __DIR__.'/commerce.php';
+    require __DIR__.'/store-applications.php';
 });

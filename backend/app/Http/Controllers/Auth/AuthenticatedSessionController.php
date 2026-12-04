@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Models\User;
 use App\Services\AccountSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,8 +19,8 @@ final class AuthenticatedSessionController
             'password' => ['required', 'string', 'max:72'],
         ]);
 
-        if (strlen($credentials['password']) > 72 || ! Auth::attempt($credentials)) {
-            throw ValidationException::withMessages(['email' => 'The email or password is incorrect.']);
+        if (strlen($credentials['password']) > 72 || ! Auth::attemptWhen($credentials, fn (User $user): bool => $user->hasVerifiedEmail())) {
+            throw ValidationException::withMessages(['email' => 'Sign in with a verified email and the correct password.']);
         }
 
         $request->session()->regenerate();

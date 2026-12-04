@@ -7,7 +7,6 @@ use App\Services\AccountSettings;
 use App\Services\EmailVerificationCodes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 
 final class RegisteredUserController
 {
@@ -21,13 +20,12 @@ final class RegisteredUserController
             'password' => AccountSettings::newPasswordRules(),
         ]);
 
-        $user = User::create($input);
-        Auth::login($user);
-        $request->session()->regenerate();
+        $user = new User($input);
+        $user->role = 'customer';
+        $user->save();
         $sent = $codes->send($user);
 
         return response()->json([
-            'user' => AccountSettings::sessionUser($user),
             'message' => $sent ? 'Check your email for a verification code.' : 'Account created. Use resend to request a new code.',
         ], 201)->header('Cache-Control', 'no-store');
     }

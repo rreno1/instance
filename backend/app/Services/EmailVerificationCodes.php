@@ -49,7 +49,7 @@ final class EmailVerificationCodes
         return DB::transaction(function () use ($user, $code): bool {
             $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             if ($locked->hasVerifiedEmail()) {
-                return true;
+                return false;
             }
 
             $query = DB::table('email_verification_codes')->where('user_id', $user->id);
