@@ -25,6 +25,7 @@ final class Orders
             $old = DB::table('orders')->where('buyer_id', $buyer)->where('request_id', $input['request_id'])->first();
             if ($old) {
                 abort_unless(hash_equals($old->request_hash, $hash), 409, 'That request ID belongs to a different order.');
+
                 return [$this->receipt($old), false];
             }
 

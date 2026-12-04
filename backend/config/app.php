@@ -2,6 +2,9 @@
 
 return [
 
+    // Hosted previews are not allowed to promise delivery without a real mail transport.
+    'auth_mail_ready' => (bool) env('TABO_AUTH_MAIL_READY', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application Name

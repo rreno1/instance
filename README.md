@@ -4,8 +4,8 @@ Local food ordering for pickup or delivery by the shop. Tabo does not collect pa
 
 ## Layout
 
-- `backend/`: Laravel 13 API. Controllers are grouped under `Api/V1`; its models, migrations, and order service own pricing, fulfillment, and status rules. MySQL is the production target; SQLite is available for isolated development and tests.
-- `frontend/`: public PHP templates, flat customer/seller/admin pages, shared components, Tailwind, and page-specific vanilla JavaScript. Pages use the Laravel session and CSRF token through same-origin requests.
+- `backend/`: Laravel 13 API. Controllers are grouped under `Auth`, `PublicCatalog`, `Customer`, `Seller`, and `Admin`; its models, migrations, and order service own pricing, fulfillment, and status rules. MySQL is the production target; SQLite is available for isolated development and tests.
+- `frontend/`: public PHP templates, flat customer/seller/admin pages, shared components, Tailwind, and page-specific vanilla JavaScript. The frontend renders its navigation from the Laravel session; page scripts call the versioned API with session cookies and a CSRF token for writes.
 - The Laravel HTTP entry point is `backend/public/index.php`. Do not expose the repository, `backend/`, the database, or the templates as web roots.
 
 ## Start locally
@@ -24,17 +24,17 @@ php artisan serve
 
 The Tailwind artifact is checked in so the server needs no npm process. To refresh it, run `npm ci && npm run build` in `frontend/`.
 
-Copy a new environment file only for a fresh install. Use `php artisan test` in `backend/`; test data never comes from the original Supabase app.
+Copy a new environment file only for a fresh install. Use `php artisan test` in `backend/`; the tests use synthetic records and fake notifications.
 
 ## Sign-in and order flow
 
-1. A seller signs in via Google, submits a shop, and adds menu items after approval.
+1. A user signs up and verifies their email with a six-digit code. They can then apply for a seller shop.
 2. An authorized administrator can review and approve the shop.
 3. Customers browse open shops, sign in, and order from one shop at a time. Laravel checks menu items, prices, fulfillment, fees, and repeat submissions.
 4. The seller sees fulfillment details for orders belonging to their own shop and advances each order through the allowed statuses. The buyer sees their own order history.
 
-Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the private backend environment. Register that exact callback with Google. Sign-in stays unavailable when credentials are not configured. There is no self-service admin provisioning or migration of Supabase users and orders in this branch of work.
+Authentication uses encrypted Laravel sessions and email/password, with six-digit verification codes and password-reset links. Configure a real mail transport and set `TABO_AUTH_MAIL_READY=true` in the private hosted environment before enabling registration, resend, or recovery. Use `MAIL_MAILER=log` only locally; do not take real credentials in a preview without mail configured. Admin access is assigned separately by a trusted operator. The legacy app and its accounts/orders are not migrated or modified.
 
 ## Hostinger preview
 
-Use a separate site and isolated database. Publish only the Laravel public entry point and its public files. Keep the application, keys, database, and PHP templates outside the document root. Use HTTPS, `APP_DEBUG=false`, a fresh application key, and a secure session cookie. Configure Google separately when real preview logins are wanted. Do not migrate or import existing Tabo data for a preview.
+Use a separate site and isolated database. Publish only the Laravel public entry point and its public files. Keep the application, keys, database, and PHP templates outside the document root. Use HTTPS, `APP_DEBUG=false`, a fresh application key, and a secure session cookie. Configure transactional mail separately before enabling real sign-up and recovery. Do not migrate or import existing Tabo data for a preview.

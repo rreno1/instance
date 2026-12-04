@@ -161,6 +161,7 @@ form.addEventListener('submit', async (event) => {
   if (pending || !cart.size || !chosenShop()) return;
   if (!sessionLoaded) { notify('Could not check your sign-in. Please reload and try again.'); return; }
   if (!signedIn) { notify('Sign in to place your order.'); document.querySelector('#sign-in').focus(); return; }
+  if (sessionUser?.email_verified === false) { notify('Verify your email before placing an order.'); document.querySelector('#verify-link').focus(); return; }
   const payload = { shop_id: shopId, method: methodField.value,
     items: [...cart.entries()].map(([id, line]) => ({ id, quantity: line.quantity })),
     phone: form.elements.phone.value.trim(),

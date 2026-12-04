@@ -1,23 +1,22 @@
 <?php
 
-namespace App\Http\Controllers\Api\V1;
+namespace App\Http\Controllers\Seller;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 final class ShopController
 {
-    public function sellerShop(Request $request): JsonResponse
+    public function show(Request $request): JsonResponse
     {
         $shop = DB::table('shops')->where('owner_id', $request->user()->id)->first();
 
         return response()->json(['shop' => $shop, 'items' => $shop ? DB::table('menu_items')->where('shop_id', $shop->id)->orderBy('name')->get() : []]);
     }
 
-    public function saveShop(Request $request): JsonResponse
+    public function update(Request $request): JsonResponse
     {
         $input = $request->validate([
             'name' => ['required', 'string', 'max:120'], 'description' => ['nullable', 'string', 'max:1000'],
@@ -82,36 +81,5 @@ final class ShopController
         }
 
         return response()->json(['item' => DB::table('menu_items')->find($id)], $created ? 201 : 200);
-    }
-
-    public function adminShops(Request $request): JsonResponse
-    {
-        abort_unless($this->isAdmin($request), 403);
-
-        return response()->json(['shops' => DB::table('shops')->latest('id')->limit(100)->get()]);
-    }
-
-    public function review(Request $request, int $shop): JsonResponse
-    {
-        abort_unless($this->isAdmin($request), 403);
-        $input = $request->validate(['status' => ['required', Rule::in(['approved', 'rejected'])]]);
-        $selected = DB::transaction(function () use ($shop, $input): object {
-            $selected = DB::table('shops')->where('id', $shop)->lockForUpdate()->first();
-            abort_unless($selected, 404);
-            if ($selected->status !== $input['status']) {
-                DB::table('shops')->where('id', $shop)->update([
-                    'status' => $input['status'], 'is_open' => false, 'updated_at' => now(),
-                ]);
-            }
-
-            return DB::table('shops')->find($shop);
-        }, 3);
-
-        return response()->json(['shop' => $selected]);
-    }
-
-    private function isAdmin(Request $request): bool
-    {
-        return DB::table('users')->where('id', $request->user()->id)->where('is_admin', true)->exists();
     }
 }

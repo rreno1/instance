@@ -18,6 +18,7 @@ final class CommerceTest extends TestCase
         $buyer = User::factory()->create();
         $admin = User::factory()->create();
         DB::table('users')->where('id', $admin->id)->update(['is_admin' => true]);
+        $admin->refresh();
 
         $details = ['name' => 'Example Kitchen', 'offers_pickup' => true, 'offers_delivery' => true,
             'delivery_fee_cents' => 6000, 'is_open' => true];

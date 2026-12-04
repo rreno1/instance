@@ -1,21 +1,28 @@
 <?php
 
-use App\Http\Controllers\Api\V1\CommerceController;
-use App\Http\Controllers\Api\V1\ShopController;
+use App\Http\Controllers\Admin\ShopController as AdminShopController;
+use App\Http\Controllers\Customer\OrderController as CustomerOrderController;
+use App\Http\Controllers\PublicCatalog\CatalogController;
+use App\Http\Controllers\Seller\OrderController as SellerOrderController;
+use App\Http\Controllers\Seller\ShopController as SellerShopController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('api/v1')->group(function (): void {
-    Route::get('catalog', [CommerceController::class, 'catalog']);
-    Route::middleware('auth')->group(function (): void {
-        Route::get('orders', [CommerceController::class, 'buyerOrders']);
-        Route::post('orders', [CommerceController::class, 'placeOrder']);
-        Route::get('seller/orders', [CommerceController::class, 'sellerOrders']);
-        Route::patch('seller/orders/{order}/status', [CommerceController::class, 'changeStatus'])->whereNumber('order');
-        Route::get('seller/shop', [ShopController::class, 'sellerShop']);
-        Route::put('seller/shop', [ShopController::class, 'saveShop']);
-        Route::post('seller/menu', [ShopController::class, 'createItem']);
-        Route::patch('seller/menu/{item}', [ShopController::class, 'updateItem'])->whereNumber('item');
-        Route::get('admin/shops', [ShopController::class, 'adminShops']);
-        Route::patch('admin/shops/{shop}/status', [ShopController::class, 'review'])->whereNumber('shop');
+Route::get('catalog', [CatalogController::class, 'index']);
+
+Route::middleware(['auth', 'verified'])->group(function (): void {
+    Route::get('orders', [CustomerOrderController::class, 'index']);
+    Route::post('orders', [CustomerOrderController::class, 'store']);
+    Route::prefix('seller')->group(function (): void {
+        Route::get('orders', [SellerOrderController::class, 'index']);
+        Route::patch('orders/{order}/status', [SellerOrderController::class, 'update'])->whereNumber('order');
+        Route::get('shop', [SellerShopController::class, 'show']);
+        Route::put('shop', [SellerShopController::class, 'update']);
+        Route::post('menu', [SellerShopController::class, 'createItem']);
+        Route::patch('menu/{item}', [SellerShopController::class, 'updateItem'])->whereNumber('item');
+    });
+
+    Route::prefix('admin')->middleware('can:review-tabo-shops')->group(function (): void {
+        Route::get('shops', [AdminShopController::class, 'index']);
+        Route::patch('shops/{shop}/status', [AdminShopController::class, 'review'])->whereNumber('shop');
     });
 });

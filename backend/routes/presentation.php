@@ -1,35 +1,29 @@
 <?php
 
-use App\Http\Controllers\Auth\GoogleController;
+use App\Services\AccountSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/auth/google', [GoogleController::class, 'redirect'])->middleware('throttle:10,1');
-Route::get('/auth/google/callback', [GoogleController::class, 'callback'])->middleware('throttle:10,1');
-Route::post('/auth/logout', [GoogleController::class, 'logout']);
-
-Route::get('/api/v1/csrf-token', function () {
-    return response()->json(['token' => csrf_token()])->header('Cache-Control', 'no-store');
-});
-Route::get('/api/v1/session', function (Request $request) {
-    $user = $request->user();
-
-    return response()->json(['user' => $user ? [
-        'id' => $user->id,
-        'name' => $user->name,
-        'is_admin' => (bool) $user->is_admin,
-    ] : null])->header('Cache-Control', 'no-store');
-});
-
 $frontend = base_path('../frontend');
-$pages = ['/' => 'index.php', '/orders' => 'customer/orders.php', '/seller/orders' => 'seller/orders.php', '/seller/shop' => 'seller/shop.php', '/admin' => 'admin/index.php'];
-foreach ($pages as $url => $template) {
-    if (! is_file($frontend.'/'.$template)) {
-        continue;
-    }
+$pages = [
+    '/' => ['index.php', 'home', []],
+    '/orders' => ['customer/orders.php', 'orders', ['auth', 'verified']],
+    '/seller/orders' => ['seller/orders.php', 'seller.orders', ['auth', 'verified']],
+    '/seller/shop' => ['seller/shop.php', 'seller.shop', ['auth', 'verified']],
+    '/admin' => ['admin/index.php', 'admin', ['auth', 'verified', 'can:review-tabo-shops']],
+    '/auth/login' => ['auth/login.php', 'login', []],
+    '/auth/register' => ['auth/register.php', 'register', []],
+    '/auth/verify-email' => ['auth/verify-email.php', 'verification.notice', ['auth']],
+    '/auth/forgot-password' => ['auth/forgot-password.php', 'password.request', []],
+    '/auth/reset-password' => ['auth/reset-password.php', 'password.reset', []],
+];
 
-    Route::get($url, function () use ($frontend, $template) {
+foreach ($pages as $url => [$template, $name, $middleware]) {
+    Route::get($url, function (Request $request) use ($frontend, $template) {
         $taboNonce = base64_encode(random_bytes(24));
+        $taboAuthMailReady = AccountSettings::mailReady();
+        $taboSession = AccountSettings::sessionUser($request->user());
+
         ob_start();
         require $frontend.'/'.$template;
 
@@ -38,9 +32,9 @@ foreach ($pages as $url => $template) {
             'Cache-Control' => 'private, no-store',
             'Content-Security-Policy' => "default-src 'self'; script-src 'nonce-{$taboNonce}'; style-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
             'X-Content-Type-Options' => 'nosniff',
-            'Referrer-Policy' => 'strict-origin-when-cross-origin',
+            'Referrer-Policy' => 'no-referrer',
         ]);
-    });
+    })->name($name)->middleware($middleware);
 }
 
 foreach (['tabo.css', 'tailwind-build.css'] as $asset) {

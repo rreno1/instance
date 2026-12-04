@@ -6,7 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 test('catalog and role pages use the nonce-bearing Tabo frontend', function () {
-    foreach (['/', '/orders', '/seller/orders', '/seller/shop', '/admin'] as $path) {
+    foreach (['/', '/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password'] as $path) {
         $page = $this->get($path);
         $page->assertOk();
         expect($page->headers->get('Content-Security-Policy'))->toContain("frame-ancestors 'none'");
@@ -19,16 +19,21 @@ test('sessions expose only presentation fields and token responses are not cache
 
     $user = User::factory()->create(['name' => 'Synthetic customer']);
     $this->actingAs($user)->getJson('/api/v1/session')->assertOk()->assertExactJson([
-        'user' => ['id' => $user->id, 'name' => 'Synthetic customer', 'is_admin' => false],
+        'user' => ['id' => $user->id, 'name' => 'Synthetic customer', 'email' => $user->email, 'is_admin' => false, 'email_verified' => true],
     ]);
     $token = $this->getJson('/api/v1/csrf-token')->assertOk()->assertJsonStructure(['token']);
     expect($token->headers->get('Cache-Control'))->toContain('no-store');
 
-    $this->post('/auth/logout')->assertRedirect('/');
+    $this->postJson('/api/v1/auth/logout')->assertOk();
     $this->assertGuest();
 });
 
-test('Google OAuth is off without provider credentials', function () {
-    config(['services.google.client_id' => null, 'services.google.client_secret' => null]);
-    $this->get('/auth/google')->assertServiceUnavailable();
+test('buyer, seller and admin stay behind the session and role gates', function () {
+    $this->get('/orders')->assertRedirect('/auth/login');
+    $unverified = User::factory()->unverified()->create();
+    $this->actingAs($unverified)->getJson('/api/v1/orders')->assertForbidden();
+    $verified = User::factory()->create();
+    $this->actingAs($verified)->get('/orders')->assertOk();
+    $this->get('/admin')->assertForbidden();
+    $this->get('/auth/google')->assertNotFound();
 });

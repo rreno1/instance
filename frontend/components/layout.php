@@ -8,6 +8,7 @@ $nonceAttr = isset($taboNonce) ? ' nonce="' . htmlspecialchars($taboNonce, ENT_Q
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#8d2535">
   <title><?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?> · tabo</title>
   <?php if (is_file(__DIR__ . "/../assets/tailwind-build.css")): ?><link rel="stylesheet" href="/assets/tailwind-build.css"><?php endif; ?>
@@ -23,7 +24,8 @@ $nonceAttr = isset($taboNonce) ? ' nonce="' . htmlspecialchars($taboNonce, ENT_Q
         <a href="<?= $path ?>"<?= $current === $path ? ' aria-current="page"' : '' ?>><?= $label ?></a>
       <?php endforeach; ?>
     </nav>
-    <a class="button secondary" href="/auth/google" id="sign-in">Sign in</a>
+    <a class="button secondary" href="/auth/login" id="sign-in">Sign in</a>
+    <a class="button secondary" href="/auth/verify-email" id="verify-link" hidden>Verify email</a>
     <button class="button secondary" id="sign-out" type="button" hidden>Sign out</button>
   </div>
 </header>
@@ -39,15 +41,26 @@ const money = (cents) => new Intl.NumberFormat('en-PH', {
 const statusText = (status) => String(status ?? '').replaceAll('_', ' ');
 let signedIn = false;
 let sessionLoaded = false;
+let sessionUser = null;
+const taboBootstrapSession = <?= array_key_exists("taboSession", get_defined_vars())
+  ? json_encode(['user' => $taboSession], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR)
+  : 'undefined' ?>;
 const sessionReady = (async () => {
   try {
-    const response = await fetch('/api/v1/session', { headers: { Accept: 'application/json' } });
-    if (!response.ok) return;
-    const { user } = await response.json();
+    let user;
+    if (taboBootstrapSession !== undefined) {
+      ({ user } = taboBootstrapSession);
+    } else {
+      const response = await fetch('/api/v1/session', { headers: { Accept: 'application/json' } });
+      if (!response.ok) return;
+      ({ user } = await response.json());
+    }
     sessionLoaded = true;
+    sessionUser = user;
     signedIn = Boolean(user);
     document.querySelector('#sign-in').hidden = signedIn;
     document.querySelector('#sign-out').hidden = !signedIn;
+    document.querySelector('#verify-link').hidden = user?.email_verified !== false;
     if (user?.is_admin) {
       const admin = document.createElement('a');
       admin.href = '/admin';
@@ -66,7 +79,7 @@ document.querySelector('#sign-out').addEventListener('click', async (event) => {
     const tokenResponse = await fetch('/api/v1/csrf-token', { headers: { Accept: 'application/json' } });
     if (!tokenResponse.ok) throw new Error();
     const { token } = await tokenResponse.json();
-    const response = await fetch('/auth/logout', {
+    const response = await fetch('/api/v1/auth/logout', {
       method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token },
     });
     if (!response.ok) throw new Error();

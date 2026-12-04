@@ -2,7 +2,14 @@
 
 namespace App\Providers;
 
+use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,6 +26,21 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Gate::define('review-tabo-shops', fn (User $user): bool => $user->is_admin && $user->hasVerifiedEmail());
+
+        RateLimiter::for('tabo-login', function (Request $request): array {
+            $mail = $request->input('email');
+            $email = is_string($mail) ? Str::lower(trim($mail)) : '';
+            $identity = hash('sha256', $email.'|'.$request->ip());
+
+            return [Limit::perMinute(8)->by($identity), Limit::perMinute(25)->by('ip:'.$request->ip())];
+        });
+
+        ResetPassword::createUrlUsing(static function ($user, string $token): string {
+            return rtrim((string) config('app.url'), '/').'/auth/reset-password?'.http_build_query([
+                'token' => $token,
+                'email' => $user->getEmailForPasswordReset(),
+            ], '', '&', PHP_QUERY_RFC3986);
+        });
     }
 }
