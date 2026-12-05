@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Seller;
 use App\Services\AccountSettings;
 use App\Services\EmailVerificationCodes;
 use App\Services\StoreApplications;
+use App\Services\WalletQr;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,8 @@ final class StoreApplicationController
             'delivery_fee_cents' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'profile_image' => $photo,
             'cover_image' => $photo,
+            'wallet_qr' => ['nullable', ...WalletQr::IMAGE_RULES],
+            'wallet_owner_confirmed' => ['exclude_without:wallet_qr', 'accepted'],
         ]);
         if (! $input['offers_pickup'] && ! $input['offers_delivery']) {
             throw ValidationException::withMessages(['offers_pickup' => 'Select pickup, store delivery, or both.']);

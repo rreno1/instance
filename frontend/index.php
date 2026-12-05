@@ -16,7 +16,8 @@
       <label>Fulfillment <select id="method" name="method" required></select></label>
       <label>Contact phone <input name="phone" type="tel" autocomplete="tel" maxlength="32" required></label>
       <label id="address-field" hidden>Delivery address <textarea name="delivery_address" autocomplete="street-address" maxlength="500"></textarea></label>
-      <p id="saved-payment" class="muted" hidden></p>
+      <label>Payment method <select id="pay-method" name="payment_method" required></select></label>
+      <p id="payment-help" class="muted"></p>
       <label>Note (optional) <textarea name="note" maxlength="500"></textarea></label>
       <button id="place" class="button" type="submit">Place order</button>
       <p id="checkout-hint" class="muted">Review the total before placing your order.</p>
@@ -33,6 +34,9 @@ let pending = false;
 let lastRequest = null;
 const form = document.querySelector('#checkout');
 const methodField = document.querySelector('#method');
+const payMethod = document.querySelector('#pay-method');
+let paymentPreference = 'cash';
+let paymentSelected = false;
 const catalog = document.querySelector('#catalog');
 const cartView = document.querySelector('#cart');
 const cartMessage = document.querySelector('#cart-message');
@@ -109,6 +113,12 @@ function renderCart() {
     shop?.offers_delivery ? '<option value="delivery">Shop delivery</option>' : '',
   ].join('');
   if ([...methodField.options].some((option) => option.value === current)) methodField.value = current;
+  const pay = paymentSelected ? payMethod.value : paymentPreference;
+  payMethod.innerHTML = '<option value="cash">Cash</option>' + (shop?.supports_wallet ? '<option value="e_wallet">E-wallet (QR)</option>' : '');
+  payMethod.value = pay === 'e_wallet' && shop?.supports_wallet ? 'e_wallet' : 'cash';
+  document.querySelector('#payment-help').textContent = payMethod.value === 'e_wallet'
+    ? 'Pay directly to the store after it accepts your order. You’ll find the QR in My orders.'
+    : 'Pay the store when you receive your order.';
   const delivery = methodField.value === 'delivery';
   document.querySelector('#address-field').hidden = !delivery;
   form.elements.delivery_address.required = delivery;
@@ -135,9 +145,8 @@ sessionReady.then(async () => {
     if (!profile) return;
     if (!form.elements.phone.value) form.elements.phone.value = profile.phone || '';
     if (!form.elements.delivery_address.value) form.elements.delivery_address.value = profile.address || '';
-    const payment = document.querySelector('#saved-payment');
-    payment.textContent = 'Pay the store directly · ' + (profile.payment_preference === 'e_wallet' ? 'E-wallet preferred' : 'Cash preferred');
-    payment.hidden = false;
+    paymentPreference = profile.payment_preference === 'e_wallet' ? 'e_wallet' : 'cash';
+    if (!pending) renderCart();
   } catch { /* The user can still enter their contact details manually. */ }
 });
 search.addEventListener('input', renderCatalog);
@@ -174,6 +183,7 @@ cartView.addEventListener('click', (event) => {
   replacement?.focus();
 });
 methodField.addEventListener('change', renderCart);
+payMethod.addEventListener('change', () => { paymentSelected = true; renderCart(); });
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (pending || !cart.size || !chosenShop()) return;
@@ -183,7 +193,7 @@ form.addEventListener('submit', async (event) => {
   if (!signedIn) { notify('Sign in to place your order.'); document.querySelector('#sign-in').focus(); return; }
   if (sessionUser?.email_verified === false) { notify('Verify your email before placing an order.'); document.querySelector('#verify-link').focus(); return; }
   if (sessionUser?.role !== 'customer') { notify('Use a customer account to place an order.'); return; }
-  const payload = { shop_id: shopId, method: methodField.value,
+  const payload = { shop_id: shopId, method: methodField.value, payment_method: payMethod.value,
     items: [...cart.entries()].map(([id, line]) => ({ id, quantity: line.quantity })),
     phone: form.elements.phone.value.trim(),
     delivery_address: methodField.value === 'delivery' ? form.elements.delivery_address.value.trim() : null,
@@ -215,7 +225,7 @@ form.addEventListener('submit', async (event) => {
     lastRequest = null;
     saveCart();
     form.reset();
-    notify('Order placed. View its status in My orders.');
+    window.location.assign('/orders#order-' + encodeURIComponent(result.id));
   } catch (error) {
     notify(error.message || 'Could not confirm the order. Please try again.');
   } finally {

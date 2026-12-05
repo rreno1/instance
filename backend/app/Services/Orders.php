@@ -15,10 +15,14 @@ final class Orders
         $input['delivery_address'] = $input['method'] === 'delivery' ? $input['delivery_address'] : null;
         $input['note'] ??= null;
         $input['request_id'] = strtolower($input['request_id']);
-        $hash = hash('sha256', json_encode([
+        $hashInput = [
             $input['shop_id'], $input['method'], $input['items'], $input['phone'],
             $input['delivery_address'], $input['note'],
-        ], JSON_THROW_ON_ERROR));
+        ];
+        if (isset($input['payment_method'])) {
+            $hashInput[] = $input['payment_method'];
+        }
+        $hash = hash('sha256', json_encode($hashInput, JSON_THROW_ON_ERROR));
 
         return DB::transaction(function () use ($buyer, $input, $hash): array {
             DB::table('users')->where('id', $buyer)->lockForUpdate()->first();
@@ -52,14 +56,20 @@ final class Orders
                 $lines[] = ['menu_item_id' => $item->id, 'item_name' => $item->name,
                     'unit_price_cents' => $item->price_cents, 'quantity' => $entry['quantity']];
             }
-            $payment = DB::table('customer_profiles')->where('customer_id', $buyer)->value('payment_preference');
-            abort_unless(in_array($payment, ['cash', 'e_wallet'], true), 403, 'Complete customer onboarding first.');
+            $preference = DB::table('customer_profiles')->where('customer_id', $buyer)->value('payment_preference');
+            abort_unless(in_array($preference, ['cash', 'e_wallet'], true), 403, 'Complete customer onboarding first.');
+            $payment = $input['payment_method'] ?? ($shop->wallet_qr_path ? $preference : 'cash');
+            if ($payment === 'e_wallet' && ! $shop->wallet_qr_path) {
+                throw ValidationException::withMessages(['payment_method' => 'This store takes cash only.']);
+            }
             $fee = $delivery ? $shop->delivery_fee_cents : 0;
             $id = DB::table('orders')->insertGetId([
                 'buyer_id' => $buyer, 'shop_id' => $shop->id, 'shop_name' => $shop->name,
                 'request_id' => $input['request_id'], 'request_hash' => $hash,
                 'method' => $input['method'], 'phone' => $input['phone'], 'payment_preference' => $payment,
                 'delivery_address' => $input['delivery_address'], 'note' => $input['note'],
+                'wallet_qr_path' => $payment === 'e_wallet' ? $shop->wallet_qr_path : null,
+                'wallet_payment_status' => $payment === 'e_wallet' ? 'unpaid' : null,
                 'pickup_address' => $delivery ? null : $shop->pickup_address,
                 'subtotal_cents' => $subtotal, 'delivery_fee_cents' => $fee,
                 'total_cents' => $subtotal + $fee, 'created_at' => now(), 'updated_at' => now(),
@@ -82,24 +92,28 @@ final class Orders
         } else {
             $query->where('buyer_id', $user);
         }
-        $orders = $query->latest('id')->limit(100)->get();
+        $orders = $query->when($seller, fn ($query) => $query->orderByRaw("CASE WHEN wallet_payment_status = 'reported' THEN 0 ELSE 1 END"))
+            ->latest('id')->limit(100)->get();
+        $activeShops = DB::table('shops')->whereIn('id', $orders->pluck('shop_id'))->where('status', 'approved')->pluck('id', 'id');
         $items = DB::table('order_items')->whereIn('order_id', $orders->pluck('id'))
             ->get(['order_id', 'menu_item_id', 'item_name', 'quantity', 'unit_price_cents'])->groupBy('order_id');
 
         $reviewed = DB::table('store_reviews')->whereIn('order_id', $orders->pluck('id'))->pluck('id', 'order_id');
 
-        return $orders->map(function ($order) use ($seller, $items, $reviewed): array {
+        return $orders->map(function ($order) use ($seller, $items, $reviewed, $activeShops): array {
             $result = $this->receipt($order) + [
                 'shop_id' => $order->shop_id, 'shop_name' => $order->shop_name,
                 'method' => $order->method, 'currency' => $order->currency, 'created_at' => $order->created_at,
                 'has_review' => $reviewed->has($order->id), 'payment_preference' => $order->payment_preference,
                 'pickup_address' => $order->pickup_address,
                 'subtotal_cents' => (int) $order->subtotal_cents, 'delivery_fee_cents' => (int) $order->delivery_fee_cents,
+                'can_report_payment' => ! $seller && $this->canPay($order, $activeShops->has($order->shop_id)),
+                'wallet_reference' => $order->wallet_reference,
                 'items' => $items->get($order->id, collect())->values()->all(),
             ];
             if ($seller) {
                 $result += ['phone' => $order->phone, 'delivery_address' => $order->delivery_address,
-                    'note' => $order->note, 'next_statuses' => $this->next($order)];
+                    'note' => $order->note, 'next_statuses' => $this->next($order), 'wallet_report_version' => (int) $order->wallet_report_version];
             }
 
             return $result;
@@ -123,14 +137,20 @@ final class Orders
 
     private function receipt(object $order): array
     {
-        return ['id' => $order->id, 'status' => $order->status, 'total_cents' => (int) $order->total_cents];
+        return ['id' => $order->id, 'status' => $order->status, 'wallet_payment_status' => $order->wallet_payment_status, 'total_cents' => (int) $order->total_cents];
+    }
+
+    public function canPay(object $order, bool $active): bool
+    {
+        return $active && $order->status === 'accepted' && $order->wallet_qr_path
+            && in_array($order->wallet_payment_status, ['unpaid', 'not_found'], true);
     }
 
     private function next(object $order): array
     {
         return match ($order->status) {
             'placed' => ['accepted', 'rejected'],
-            'accepted' => ['preparing'],
+            'accepted' => $order->wallet_payment_status === null || $order->wallet_payment_status === 'paid' ? ['preparing'] : [],
             'preparing' => [$order->method === 'delivery' ? 'out_for_delivery' : 'ready_for_pickup'],
             'out_for_delivery', 'ready_for_pickup' => ['completed'],
             default => [],

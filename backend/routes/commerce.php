@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\OperationsController;
 use App\Http\Controllers\Commerce\OrderMessagingController;
+use App\Http\Controllers\Commerce\WalletPaymentController;
 use App\Http\Controllers\Customer\CustomerProfileController;
 use App\Http\Controllers\Customer\OrderController as CustomerOrderController;
 use App\Http\Controllers\PublicCatalog\CatalogController;
@@ -21,6 +22,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::middleware(EnsureCustomerOnboarded::class)->group(function (): void {
         Route::get('orders', [CustomerOrderController::class, 'index']);
         Route::post('orders', [CustomerOrderController::class, 'store']);
+        Route::get('orders/{order}/payment-qr', [WalletPaymentController::class, 'image'])->whereNumber('order');
+        Route::post('orders/{order}/payment-report', [WalletPaymentController::class, 'report'])->middleware('throttle:12,1,wallet-report')->whereNumber('order');
         Route::post('orders/{order}/review', [StoreReviewController::class, 'store'])->whereNumber('order');
     });
 
@@ -31,6 +34,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     Route::prefix('seller')->middleware(EnsureStoreWorkspace::class)->group(function (): void {
         Route::get('orders', [SellerOrderController::class, 'index']);
+        Route::patch('orders/{order}/payment', [WalletPaymentController::class, 'decide'])->whereNumber('order');
+        Route::post('shop/wallet-qr', [WalletPaymentController::class, 'configure'])->middleware('throttle:6,1,wallet-upload');
+        Route::get('shop/wallet-qr', [WalletPaymentController::class, 'preview']);
         Route::patch('orders/{order}/status', [SellerOrderController::class, 'update'])->whereNumber('order');
         Route::get('shop', [SellerShopController::class, 'show']);
         Route::put('shop', [SellerShopController::class, 'update']);

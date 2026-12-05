@@ -10,11 +10,14 @@ use Illuminate\Validation\ValidationException;
 final class ShopController
 {
     private const SETTINGS = ['id', 'name', 'description', 'status', 'offers_pickup', 'offers_delivery',
-        'delivery_fee_cents', 'is_open', 'pickup_address', 'contact_phone'];
+        'delivery_fee_cents', 'is_open', 'pickup_address', 'contact_phone', 'wallet_qr_path'];
 
     public function show(Request $request): JsonResponse
     {
         $shop = $this->shop($request->user()->id);
+
+        $shop->has_wallet_qr = $shop->wallet_qr_path !== null;
+        unset($shop->wallet_qr_path);
 
         return response()->json([
             'shop' => $shop,
@@ -50,6 +53,9 @@ final class ShopController
 
             return $this->shop($request->user()->id);
         }, 3);
+
+        $shop->has_wallet_qr = $shop->wallet_qr_path !== null;
+        unset($shop->wallet_qr_path);
 
         return response()->json(['shop' => $shop]);
     }

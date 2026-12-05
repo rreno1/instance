@@ -14,6 +14,16 @@
     <label class="choice"><input name="is_open" type="checkbox"> Accept new orders</label>
     <button type="submit" class="button">Save shop</button>
   </form>
+  <form id="wallet-form" class="panel stack">
+    <h2>Wallet payments</h2>
+    <p id="wallet-status" class="muted"></p>
+    <a id="current-wallet" href="/api/v1/seller/shop/wallet-qr" target="_blank" rel="noopener" hidden>View current QR</a>
+    <label>Receive-money QR <input name="wallet_qr" type="file" accept="image/jpeg,image/png" required></label>
+    <label class="choice"><input type="checkbox" name="wallet_owner_confirmed" value="1" required> This QR belongs to my store’s receiving account.</label>
+    <p class="muted">Use a reusable QR with no amount set. A replacement applies to new orders only.</p>
+    <button type="submit" class="button">Save QR</button>
+    <p class="message" role="status" hidden></p>
+  </form>
   <section class="panel stack">
     <h2>Menu items</h2>
     <ul id="items" class="list"></ul>
@@ -47,7 +57,39 @@ function resetItem() {
   cancel.hidden = true;
   document.querySelector('#item-heading').textContent = 'Add an item';
 }
+function showWallet(enabled) {
+  document.querySelector('#wallet-status').textContent = enabled ? 'Cash and wallet payments available.' : 'Cash only. Add a QR to accept wallet transfers.';
+  document.querySelector('#current-wallet').hidden = !enabled;
+}
+const walletForm = document.querySelector('#wallet-form');
+walletForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = event.submitter;
+  if (button.disabled) return;
+  button.disabled = true;
+  const status = walletForm.querySelector('[role=status]');
+  status.hidden = true;
+  try {
+    const csrf = await fetch('/api/v1/csrf-token', { headers: { Accept: 'application/json' } });
+    if (!csrf.ok) throw new Error();
+    const { token } = await csrf.json();
+    const response = await fetch('/api/v1/seller/shop/wallet-qr', {
+      method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token }, body: new FormData(walletForm),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(Object.values(data.errors || {}).flat()[0] || 'Could not save the wallet QR.');
+    showWallet(data.has_wallet_qr);
+    walletForm.reset();
+    status.textContent = 'QR saved.';
+  } catch (error) {
+    status.textContent = error.message || 'Could not save the wallet QR.';
+  } finally {
+    status.hidden = false;
+    button.disabled = false;
+  }
+});
 function showShop(shop) {
+  showWallet(Boolean(shop?.has_wallet_qr));
   shopForm.elements.name.value = shop?.name ?? '';
   shopForm.elements.description.value = shop?.description ?? '';
   shopForm.elements.pickup_address.value = shop?.pickup_address || '';

@@ -28,6 +28,12 @@
       <input name="cover_image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="store-image-help">
     </label>
     <p id="store-image-help" class="muted">Use JPEG, PNG, or WebP images at most 5 MB each. These images are part of your public storefront.</p>
+    <fieldset class="stack">
+      <legend>Payment</legend>
+      <p class="muted">Cash is always available. To also take wallet payments, upload your reusable receive-money QR with no amount set.</p>
+      <label>Wallet QR (optional) <input name="wallet_qr" type="file" accept="image/jpeg,image/png"></label>
+      <label class="choice"><input type="checkbox" name="wallet_owner_confirmed" value="1"> This QR belongs to my store’s receiving account.</label>
+    </fieldset>
     <button type="submit" class="button">Save storefront</button>
   </form>
   <div class="auth-links"><a href="/store/application">Back to application</a></div>
@@ -51,6 +57,7 @@
     fields.delivery_fee.disabled = !delivery;
     fields.delivery_fee.required = delivery;
   }
+  fields.wallet_qr.addEventListener('change', () => { fields.wallet_owner_confirmed.required = fields.wallet_qr.files.length > 0; });
   fields.offers_pickup.addEventListener('change', updateFulfillment);
   fields.offers_delivery.addEventListener('change', updateFulfillment);
   sessionReady.then(async () => {
@@ -130,6 +137,7 @@
       for (const key of ['profile_image', 'cover_image']) {
         if (!fields[key].files.length) payload.delete(key);
       }
+      if (!fields.wallet_qr.files.length) payload.delete('wallet_qr');
       payload.delete('delivery_fee');
       payload.set('offers_pickup', pickup ? '1' : '0');
       payload.set('offers_delivery', delivery ? '1' : '0');

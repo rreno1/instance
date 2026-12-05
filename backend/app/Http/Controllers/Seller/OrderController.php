@@ -11,7 +11,7 @@ final class OrderController
 {
     public function index(Request $request, Orders $orders): JsonResponse
     {
-        return response()->json(['orders' => $orders->listing($request->user()->id, true)]);
+        return response()->json(['orders' => $orders->listing($request->user()->id, true)])->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, Orders $orders, int $order): JsonResponse

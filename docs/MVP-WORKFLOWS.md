@@ -28,3 +28,11 @@ Laravel and MySQL are authoritative. The PHP/Tailwind frontend uses the Laravel 
 ## Preview limits
 
 Configure a real transactional email transport before enabling live registration and recovery. Do not collect real business documents or enable accepting real orders until private-file access, MySQL backup/restore, and deployment readiness are verified.
+
+## Manual wallet payment
+
+- Sellers can add a reusable, amount-free Philippine wallet QR during onboarding or in Manage shop. Cash remains available. Tabo validates and recreates the QR image but does not verify ownership; the seller attests that the receiving account belongs to the store.
+- Checkout offers wallet only when a store has a configured QR. The order captures the QR version and exact peso total. It is visible only to the buyer and only once the store accepts the order. Replacing a store QR applies to new orders only.
+- The buyer transfers in their own wallet app, then reports the transaction reference. An unread system notification appears in the selling store's Messages inbox; reported transfers also surface at the top of Seller Orders. Reporting never marks an order paid.
+- The seller checks the exact amount and reference in their own wallet before confirming. Otherwise the seller can mark the transfer not found and the buyer can correct and resubmit the reference without paying again. A confirmed reference cannot be used for another order at the same store.
+- Wallet orders cannot move to preparation until the selling store confirms payment. Tabo does not initiate payments, hold money, or issue refunds. Cash orders do not use the QR payment workflow.

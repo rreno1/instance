@@ -11,6 +11,34 @@ require __DIR__ . '/layout.php';
 const orders = document.querySelector('#orders');
 const sellerMode = <?= $seller ? 'true' : 'false' ?>;
 const endpoint = sellerMode ? '/api/v1/seller/orders' : '/api/v1/orders';
+function paymentBlock(order) {
+  const state = order.wallet_payment_status;
+  if (!state) return order.payment_preference === 'e_wallet'
+    ? '<p class="muted">Legacy wallet order · Payment not tracked in Tabo</p>'
+    : '<p class="muted">Pay the store directly · Cash</p>';
+  const labels = { unpaid: 'Not paid', reported: 'Awaiting store confirmation', not_found: 'Transfer not found', paid: 'Paid' };
+  const route = '/api/v1/orders/' + encodeURIComponent(order.id) + '/payment-qr';
+  const note = state === 'not_found' ? '<p>Check your reference or message the store. Do not send another payment.</p>' : '';
+  return `<section class="stack" aria-label="Payment">
+    <p><strong>E-wallet · ${safe(labels[state])}</strong></p>
+    ${order.wallet_reference ? `<p class="muted">Reference: ${safe(order.wallet_reference)}</p>` : ''}
+    ${!sellerMode && state === 'unpaid' && order.status === 'placed' ? '<p class="muted">The QR appears here after the store accepts your order. Don’t pay yet.</p>' : ''}
+    ${!sellerMode && order.status === 'accepted' && state === 'unpaid' && !order.can_report_payment ? '<p>Payment is unavailable. Do not send money.</p>' : ''}
+    ${!sellerMode && order.can_report_payment ? `<p>Send exactly <strong>${money(order.total_cents)}</strong> to ${safe(order.shop_name)}. Check the recipient in your wallet app before sending.</p>
+      <img src="${route}" class="w-48 max-w-full h-auto" width="192" height="192" alt="Store’s receive-money QR">
+      <p><a href="${route}" download="tabo-payment-qr.png">Save QR to scan from your wallet app</a></p>` : ''}
+    ${!sellerMode ? note : ''}
+    ${!sellerMode && order.can_report_payment ? `<form class="stack" data-report="${safe(order.id)}">
+      <label>Transaction reference <input name="reference" required minlength="5" maxlength="64" pattern="[A-Za-z0-9\\-]+" autocomplete="off"></label>
+      <div><button type="submit" class="button">I’ve paid</button></div>
+      <p class="message" role="status" hidden></p></form>` : ''}
+    ${sellerMode && state === 'reported' ? `<form class="stack" data-decision="${safe(order.id)}" data-version="${safe(order.wallet_report_version)}">
+      <p>Check that <strong>${money(order.total_cents)}</strong> with this reference actually arrived in your wallet.</p>
+      <div class="row"><button type="submit" name="decision" value="confirm" class="button">Confirm payment</button>
+      <button type="submit" name="decision" value="not-found" class="button secondary">Transfer not found</button></div>
+      <p class="message" role="status" hidden></p></form>` : ''}
+    </section>`;
+}
 async function loadOrders() {
   try {
     const response = await fetch(endpoint, { headers: { Accept: 'application/json' } });
@@ -19,7 +47,7 @@ async function loadOrders() {
     if (!response.ok) throw new Error();
     const result = await response.json();
     if (!Array.isArray(result.orders)) throw new Error();
-    orders.innerHTML = result.orders.length ? result.orders.map((order) => `<article class="panel stack">
+    orders.innerHTML = result.orders.length ? result.orders.map((order) => `<article class="panel stack" id="order-${safe(order.id)}">
       <header class="row"><div><h2>${safe(order.shop_name || 'Order')}</h2>
         <span class="muted">#${safe(String(order.id).slice(0, 8))} · ${safe(statusText(order.method))}</span></div>
         <span class="pill">${safe(statusText(order.status))}</span></header>
@@ -30,7 +58,7 @@ async function loadOrders() {
         ${order.method === 'delivery' ? `<p>Delivery: ${safe(order.delivery_address || 'Not provided')}</p>` : ''}
         ${order.note ? `<p>Note: ${safe(order.note)}</p>` : ''}</div>` : ''}
       ${order.method === 'pickup' && order.pickup_address ? '<p>Pickup address: ' + safe(order.pickup_address) + '</p>' : ''}
-      <p class="muted">Pay the store directly · ${order.payment_preference === 'e_wallet' ? 'E-wallet preferred' : 'Cash preferred'}</p>
+      ${paymentBlock(order)}
       <p><a class="button secondary" href="/messages?order=${encodeURIComponent(order.id)}">Messages</a></p>
       ${!sellerMode && order.status === 'completed' && !order.has_review ? `<form class="stack" data-review="${safe(order.id)}">
         <label>Rating <select name="rating" required><option value="">Select rating</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option></select></label>
@@ -42,6 +70,7 @@ async function loadOrders() {
         <button type="submit" class="button">Update status</button>
         <p class="message" role="status" hidden></p></form>` : ''}
     </article>`).join('') : '<p class="panel muted">No orders yet.</p>';
+    if (location.hash.startsWith('#order-')) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'nearest' });
   } catch {
     orders.textContent = 'Could not load orders. Reload to try again.';
   }
@@ -96,6 +125,41 @@ orders.addEventListener('submit', async (event) => {
     message.textContent = error.message || 'Could not save the review.';
     message.hidden = false;
     button.disabled = false;
+  }
+});
+orders.addEventListener('submit', async (event) => {
+  const form = event.target;
+  if (!form.matches('form[data-report], form[data-decision]')) return;
+  event.preventDefault();
+  const buttons = [...form.querySelectorAll('button')];
+  if (buttons.some((button) => button.disabled)) return;
+  const report = form.hasAttribute('data-report');
+  const confirmed = event.submitter?.value === 'confirm';
+  if (!report && confirmed && !window.confirm('Confirm that the amount and reference match the transfer in your wallet?')) return;
+  const id = report ? form.dataset.report : form.dataset.decision;
+  const message = form.querySelector('[role=status]');
+  buttons.forEach((button) => { button.disabled = true; });
+  message.hidden = true;
+  try {
+    const csrf = await fetch('/api/v1/csrf-token', { headers: { Accept: 'application/json' } });
+    if (!csrf.ok) throw new Error();
+    const { token } = await csrf.json();
+    const response = await fetch(endpoint + '/' + encodeURIComponent(id) + (report ? '/payment-report' : '/payment'), {
+      method: report ? 'POST' : 'PATCH',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
+      body: JSON.stringify(report ? { reference: form.elements.reference.value.trim() }
+        : { confirmed, version: Number(form.dataset.version) }),
+    });
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({}));
+      throw new Error(Object.values(problem.errors || {}).flat()[0] || problem.message || 'Could not save payment status.');
+    }
+    await loadOrders();
+  } catch (error) {
+    message.textContent = error.message || 'Could not save payment status. Reload to check before trying again.';
+    message.hidden = false;
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
   }
 });
 loadOrders();

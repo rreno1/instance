@@ -10,7 +10,7 @@ Local food ordering for pickup or delivery by the shop. Tabo does not collect pa
 
 ## Start locally
 
-Requirements: PHP 8.4 with the appropriate database driver and Composer 2. Use Node.js 22 or later only when rebuilding the CSS.
+Requirements: PHP 8.4 with GD and the appropriate database driver and Composer 2. Use Node.js 22 or later only when rebuilding the CSS.
 
 ```sh
 cd backend
@@ -28,11 +28,13 @@ Copy a new environment file only for a fresh install. Use `php artisan test` in 
 
 ## Sign-in and order flow
 
-1. Customers register, verify their email, sign in, and finish onboarding before ordering. Their selected payment preference is recorded on orders, not processed by Tabo.
+1. Customers register, verify their email, sign in, and finish onboarding before ordering. Their saved payment preference supplies a checkout default. Cash is always available; eligible stores also offer manual wallet transfers.
 2. Store owners register from a private, expiring admin invitation and submit business proof. They verify their email before admin review, then complete their storefront before opening.
 3. Customers browse stores and products and place orders for pickup or delivery by that store.
 4. Customers and stores use private order conversations. Customers can leave one review for a completed order, and the owning store can read it.
 5. Administrators review documents and approve, reject, or suspend stores; the dashboard, account list, and audit log are restricted to admins.
+
+Wallet checkout never moves money. The buyer pays after the store accepts the order, reports the reference, and waits for the store to verify the transfer and mark it paid.
 
 See [MVP workflows](docs/MVP-WORKFLOWS.md) for the operating boundaries and preview limits.
 

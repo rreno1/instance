@@ -97,7 +97,7 @@ final class OrderMessagingController
 
     private function message(object $message, int $user): array
     {
-        return ['id' => (int) $message->id, 'body' => $message->body, 'mine' => (int) $message->sender_id === $user, 'created_at' => $message->created_at];
+        return ['id' => (int) $message->id, 'body' => $message->body, 'mine' => (int) $message->sender_id === $user, 'is_notice' => (bool) ($message->is_notice ?? false), 'created_at' => $message->created_at];
     }
 
     private function json(array $body, int $status = 200): JsonResponse

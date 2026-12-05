@@ -40,7 +40,7 @@ final class CommerceTest extends TestCase
         $this->postJson('/api/v1/orders', $request)->assertOk()->assertJsonPath('id', $order);
         $this->assertDatabaseCount('orders', 1);
         $this->getJson('/api/v1/orders')->assertJsonMissingPath('orders.0.phone')
-            ->assertJsonPath('orders.0.payment_preference', 'e_wallet');
+            ->assertJsonPath('orders.0.payment_preference', 'cash');
 
         $this->actingAs($seller)->getJson('/api/v1/seller/orders')
             ->assertJsonPath('orders.0.delivery_address', '1 Example Street')

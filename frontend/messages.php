@@ -8,6 +8,7 @@
   </section>
   <section class="panel stack" aria-labelledby="thread-heading">
     <h2 id="thread-heading">Select an order</h2>
+    <a id="open-order" hidden>Open order</a>
     <button id="older-messages" class="button secondary" type="button" hidden>Older messages</button>
     <ul id="thread-messages" class="list" aria-live="polite"></ul>
     <p id="thread-state" class="message" role="status" hidden></p>
@@ -54,6 +55,11 @@ async function loadThread(order, before = null) {
     messageForm.hidden = true;
   }
   document.querySelector('#thread-heading').textContent = 'Order ' + order;
+  const orderLink = document.querySelector('#open-order');
+  await sessionReady;
+  if (nonce !== generation) return;
+  orderLink.href = (sessionUser?.role === 'store' ? '/seller/orders' : '/orders') + '#order-' + encodeURIComponent(order);
+  orderLink.hidden = false;
   status('');
   try {
     const response = await fetch('/api/v1/orders/' + order + '/messages' + (before ? '?before=' + encodeURIComponent(before) : ''), {
@@ -62,7 +68,7 @@ async function loadThread(order, before = null) {
     if (!response.ok) throw new Error();
     const data = await response.json();
     if (nonce !== generation) return;
-    const rendered = data.messages.map((message) => `<li class="panel"><strong>${message.mine ? 'You' : 'Other party'}</strong>
+    const rendered = data.messages.map((message) => `<li class="panel"><strong>${message.is_notice ? 'Tabo payment update' : (message.mine ? 'You' : 'Other party')}</strong>
       <p class="message-body">${safe(message.body)}</p><small class="muted">${safe(message.created_at)}</small></li>`).join('');
     if (before) messageList.insertAdjacentHTML('afterbegin', rendered);
     else messageList.innerHTML = rendered || '<li class="muted">No messages on this order yet.</li>';

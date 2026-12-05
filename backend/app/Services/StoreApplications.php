@@ -12,6 +12,8 @@ use Throwable;
 
 final class StoreApplications
 {
+    public function __construct(private readonly WalletQr $walletQr) {}
+
     public function invite(User $admin, string $email): array
     {
         $token = bin2hex(random_bytes(32));
@@ -120,6 +122,9 @@ final class StoreApplications
         try {
             $paths['profile_image_path'] = $this->store($input['profile_image'], 'store-images');
             $paths['cover_image_path'] = $this->store($input['cover_image'], 'store-images');
+            if (isset($input['wallet_qr'])) {
+                $paths['wallet_qr_path'] = $this->walletQr->store($input['wallet_qr']);
+            }
 
             return DB::transaction(function () use ($user, $input, $paths, $old): object {
                 $shop = DB::table('shops')->where('id', $old->id)->lockForUpdate()->first();

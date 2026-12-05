@@ -12,13 +12,14 @@ final class OrderController
 {
     public function index(Request $request, Orders $orders): JsonResponse
     {
-        return response()->json(['orders' => $orders->listing($request->user()->id, false)]);
+        return response()->json(['orders' => $orders->listing($request->user()->id, false)])->header('Cache-Control', 'private, no-store');
     }
 
     public function store(Request $request, Orders $orders): JsonResponse
     {
         $input = $request->validate([
             'shop_id' => ['required', 'integer', 'min:1'],
+            'payment_method' => ['sometimes', 'required', Rule::in(['cash', 'e_wallet'])],
             'method' => ['required', Rule::in(['pickup', 'delivery'])],
             'items' => ['required', 'array', 'list', 'min:1', 'max:25'],
             'items.*' => ['required', 'array:id,quantity'],
