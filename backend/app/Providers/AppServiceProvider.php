@@ -33,11 +33,25 @@ class AppServiceProvider extends ServiceProvider
             $email = is_string($mail) ? Str::lower(trim($mail)) : '';
             $identity = hash('sha256', $email.'|'.$request->ip());
 
-            return [Limit::perMinute(8)->by($identity), Limit::perMinute(25)->by('ip:'.$request->ip())];
+            return [
+                Limit::perMinute(8)->by('attempt:'.$identity),
+                Limit::perMinutes(15, 24)->by('account:'.hash('sha256', $email)),
+                Limit::perMinute(25)->by('ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('tabo-recovery', function (Request $request): array {
+            $mail = $request->input('email');
+            $email = is_string($mail) ? Str::lower(trim($mail)) : '';
+
+            return [
+                Limit::perMinutes(15, 4)->by('account:'.hash('sha256', $email)),
+                Limit::perMinute(6)->by('ip:'.$request->ip()),
+            ];
         });
 
         ResetPassword::createUrlUsing(static function ($user, string $token): string {
-            return rtrim((string) config('app.url'), '/').'/auth/reset-password?'.http_build_query([
+            return rtrim((string) config('app.url'), '/').'/auth/reset-password#'.http_build_query([
                 'token' => $token,
                 'email' => $user->getEmailForPasswordReset(),
             ], '', '&', PHP_QUERY_RFC3986);

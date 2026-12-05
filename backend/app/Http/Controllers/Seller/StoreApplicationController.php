@@ -25,6 +25,7 @@ final class StoreApplicationController
             'name' => ['required', 'string', 'max:120'],
             'store_name' => ['required', 'string', 'max:120'],
             'password' => AccountSettings::newPasswordRules(),
+            'password_confirmation' => ['sometimes', 'required', 'same:password'],
             'business_document' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
         ]);
         $user = $stores->register($input);

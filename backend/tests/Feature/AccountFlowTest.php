@@ -19,18 +19,26 @@ final class AccountFlowTest extends TestCase
     {
         Notification::fake();
         $password = 'synthetic-password-1';
-        $this->postJson('/api/v1/auth/register', [
+        $registration = [
             'name' => 'Example Person',
             'email' => 'Example@tabo.test',
             'password' => $password,
-            'password_confirmation' => $password,
             'is_admin' => true,
-        ])->assertCreated()->assertJsonMissingPath('user');
+        ];
+        $created = $this->postJson('/api/v1/auth/register', $registration)->assertCreated()->assertJsonMissingPath('user')->json();
+        $this->postJson('/api/v1/auth/register', array_replace($registration, ['name' => 'Duplicate']))
+            ->assertCreated()->assertExactJson($created);
+        $this->assertDatabaseCount('users', 1);
         $user = User::where('email', 'example@tabo.test')->firstOrFail();
         $this->assertGuest();
         $this->assertSame('customer', $user->role);
         $this->assertFalse($user->is_admin);
-        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => $password])->assertUnprocessable();
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Incorrect passphrase'])->assertUnprocessable()
+            ->assertJsonMissingPath('code');
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => $password])
+            ->assertForbidden()->assertJsonPath('code', 'email_not_verified');
+        $this->assertGuest();
+        Notification::assertCount(1);
         $code = Notification::sent($user, VerifyAccountCode::class)->first()->code;
         $this->assertMatchesRegularExpression('/^[0-9]{6}$/', $code);
         $this->assertNotSame($code, DB::table('email_verification_codes')->where('user_id', $user->id)->value('digest'));
@@ -51,6 +59,17 @@ final class AccountFlowTest extends TestCase
         $this->getJson('/api/v1/orders')->assertOk();
     }
 
+    public function test_new_password_has_a_15_character_minimum_and_valid_existing_passwords_are_not_changed(): void
+    {
+        Notification::fake();
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Test Person', 'email' => 'new@tabo.test', 'password' => '14-characters!',
+        ])->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->assertDatabaseCount('users', 0);
+        $user = User::factory()->create(['password' => 'old-password']);
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'old-password'])->assertOk();
+    }
+
     public function test_reset_link_changes_password_and_revokes_sessions(): void
     {
         Notification::fake();
@@ -60,7 +79,9 @@ final class AccountFlowTest extends TestCase
         $this->postJson('/api/v1/auth/forgot-password', ['email' => $user->email])->assertOk()->assertExactJson($unknown);
         $token = Notification::sent($user, ResetPassword::class)->first()->token;
         $password = 'synthetic-password-2';
-        $input = ['email' => $user->email, 'token' => $token, 'password' => $password, 'password_confirmation' => $password];
+        $input = ['email' => $user->email, 'token' => $token, 'password' => $password];
+        $this->postJson('/api/v1/auth/reset-password', array_replace($input, ['password' => 'short password']))
+            ->assertUnprocessable()->assertJsonValidationErrors('password');
         $this->postJson('/api/v1/auth/reset-password', $input)->assertOk();
         $this->assertTrue(Hash::check($password, $user->fresh()->password));
         $this->assertDatabaseMissing('sessions', ['user_id' => $user->id]);

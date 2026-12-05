@@ -18,6 +18,6 @@ final class VerifyAccountCode extends Notification
     {
         return (new MailMessage)->subject('Verify your Tabo email')
             ->line('Your verification code is '.$this->code.'.')
-            ->line('It expires in 10 minutes. If you did not request it, ignore this message.');
+            ->line('Enter this code only in Tabo, and only if you requested it. It expires in 10 minutes. Never share it with anyone.');
     }
 }

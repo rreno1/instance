@@ -6,12 +6,16 @@
     <p class="muted">Create your store account and submit your business document for review.</p>
   </header>
   <p id="store-register-message" class="message" role="status">Checking your invitation…</p>
-  <form id="store-register-form" class="stack" method="post" enctype="multipart/form-data" hidden>
-    <label>Full name <input name="name" autocomplete="name" maxlength="100" required></label>
+  <form id="store-register-form" class="stack" method="post" enctype="multipart/form-data" data-mail-ready="<?= ($taboAuthMailReady ?? false) ? 'true' : 'false' ?>" hidden>
+    <label>Full name <input name="name" autocomplete="name" maxlength="120" required></label>
     <label>Store name <input name="store_name" autocomplete="organization" maxlength="120" required></label>
-    <label>Invited email address <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
-    <label>Password <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-    <label>Confirm password <input name="password_confirmation" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+    <label>Invited email address <input name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
+    <div class="stack password-field">
+      <label for="store-password">Password</label>
+      <div class="password-input"><input id="store-password" name="password" type="password" autocomplete="new-password" minlength="15" maxlength="128" required aria-describedby="store-password-help">
+      <button class="auth-reveal" type="button" aria-controls="store-password" aria-label="Show password">Show</button></div>
+      <p class="muted auth-hint" id="store-password-help">Use at least 15 characters.</p>
+    </div>
     <label>Business document
       <input name="business_document" type="file" accept="application/pdf,image/jpeg,image/png" required aria-describedby="store-register-document-help">
     </label>
@@ -25,7 +29,15 @@
   const form = document.querySelector('#store-register-form');
   const message = document.querySelector('#store-register-message');
   const token = new URLSearchParams(location.hash.slice(1)).get('token')?.trim() || '';
-  const button = form.querySelector('button');
+  const button = form.querySelector('[type=submit]');
+  const reveal = form.querySelector('.auth-reveal');
+  reveal.addEventListener('click', () => {
+    const input = form.elements.password;
+    const showing = input.type === 'password';
+    input.type = showing ? 'text' : 'password';
+    reveal.textContent = showing ? 'Hide' : 'Show';
+    reveal.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+  });
   const show = (text) => { message.textContent = text; message.hidden = !text; };
   if (location.hash) history.replaceState(null, '', location.pathname);
   if (!token) {
@@ -38,6 +50,10 @@
       show('Sign out of your current account, then reopen your invitation link to register.');
       return;
     }
+    if (form.dataset.mailReady !== 'true') {
+      show('Store signup is paused in this preview because verification emails aren’t sent here.');
+      return;
+    }
     form.hidden = false;
     show('');
   });
@@ -45,11 +61,6 @@
     event.preventDefault();
     if (form.hidden || button.disabled) return;
     const fields = form.elements;
-    if (fields.password.value !== fields.password_confirmation.value) {
-      show('The two passwords do not match.');
-      fields.password_confirmation.focus();
-      return;
-    }
     if (fields.business_document.files[0]?.size > 5 * 1024 * 1024) {
       show('Choose a business document that is 5 MB or smaller.');
       fields.business_document.focus();
@@ -75,18 +86,19 @@
         const fallback = response.status === 419 ? 'Your session expired. Reopen your invitation link and try again.'
           : response.status === 429 ? 'Too many attempts. Try again shortly.'
           : response.status === 413 ? 'The upload is too large. Choose a smaller document.'
+          : response.status === 503 ? 'Email verification is unavailable right now.'
           : 'Could not submit your application. Check that the invitation is valid and try again.';
         show(fieldMessage || fallback);
         return;
       }
       const data = await response.json().catch(() => ({}));
-      form.reset();
-      form.hidden = true;
-      show(data.verification_sent === false
-        ? 'Application submitted. Open Verify email and request a new code to continue.'
-        : 'Application submitted. Open Verify email and enter the code sent to your invited email address.');
-      message.tabIndex = -1;
-      message.focus();
+      try {
+        sessionStorage.setItem('tabo.verification-email', String(payload.get('email')));
+        sessionStorage.setItem('tabo.verification-note', data.verification_sent === false
+          ? 'Application submitted. Request a new code to verify your email.'
+          : 'Application submitted. Enter the code sent to your invited email address.');
+      } catch {}
+      location.assign('/auth/verify-email');
     } catch {
       show('Could not submit your application. Check your connection and try again.');
     } finally {

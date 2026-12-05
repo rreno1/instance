@@ -41,6 +41,7 @@ final class PasswordResetController
             'email' => ['required', 'email', 'max:254'],
             'token' => ['required', 'string', 'max:255'],
             'password' => AccountSettings::newPasswordRules(),
+            'password_confirmation' => ['sometimes', 'required', 'same:password'],
         ]);
 
         $status = DB::transaction(function () use ($input): string {

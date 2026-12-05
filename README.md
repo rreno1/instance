@@ -38,7 +38,7 @@ Wallet checkout never moves money. The buyer pays after the store accepts the or
 
 See [MVP workflows](docs/MVP-WORKFLOWS.md) for the operating boundaries and preview limits.
 
-Authentication uses encrypted Laravel sessions and email/password, with six-digit verification codes and password-reset links. Configure a real mail transport and set `TABO_AUTH_MAIL_READY=true` in the private hosted environment before enabling registration, resend, or recovery. Use `MAIL_MAILER=log` only locally; do not take real credentials in a preview without mail configured. Admin access is assigned separately by a trusted operator. The legacy app and its accounts/orders are not migrated or modified.
+Authentication uses encrypted Laravel sessions and email/password, with six-digit, single-use verification codes and email-only password reset. New passwords need at least 15 characters. Reset tokens are sent in link fragments so they are not included in HTTP access logs when the reset page opens. Existing reset links are still accepted. Configure a real mail transport and set `TABO_AUTH_MAIL_READY=true` in the private hosted environment before enabling registration, resend, or recovery. Use `MAIL_MAILER=log` only locally; do not take real credentials in a preview without mail configured. Admin access is assigned separately by a trusted operator. The legacy app and its accounts/orders are not migrated or modified.
 
 ## Hostinger preview
 

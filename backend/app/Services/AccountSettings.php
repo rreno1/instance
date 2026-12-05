@@ -27,11 +27,16 @@ final class AccountSettings
 
     public static function newPasswordRules(): array
     {
-        return ['required', 'string', 'confirmed', 'max:72', Password::min(12), function ($attribute, $value, $fail): void {
-            if (is_string($value) && strlen($value) > 72) {
-                $fail('The password is too long.');
+        return ['bail', 'required', 'string', 'max:128', Password::min(15), function ($attribute, $value, $fail): void {
+            if (str_contains($value, chr(0)) || self::tooLongForBcrypt($value)) {
+                $fail('Use a shorter password or passphrase.');
             }
         }];
+    }
+
+    public static function tooLongForBcrypt(string $password): bool
+    {
+        return config('hashing.driver', 'bcrypt') === 'bcrypt' && strlen($password) > 72;
     }
 
     public static function sessionUser(?User $user): ?array
