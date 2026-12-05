@@ -68,11 +68,11 @@ foreach ($pages as $url => [$template, $name, $middleware]) {
     })->name($name)->middleware($middleware);
 }
 
-foreach (['tabo.css', 'tailwind-build.css'] as $asset) {
+foreach (['tabo.css', 'tailwind-build.css', 'demo-food.webp'] as $asset) {
     Route::get('/assets/'.$asset, function () use ($frontend, $asset) {
         $file = $frontend.'/assets/'.$asset;
         abort_unless(is_file($file), 404);
 
-        return response()->file($file, ['Content-Type' => 'text/css; charset=UTF-8']);
+        return response()->file($file, ['Content-Type' => $asset === 'demo-food.webp' ? 'image/webp' : 'text/css; charset=UTF-8']);
     });
 }

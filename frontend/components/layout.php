@@ -9,7 +9,7 @@ $nonceAttr = isset($taboNonce) ? ' nonce="' . htmlspecialchars($taboNonce, ENT_Q
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#8d2535">
+  <meta name="theme-color" content="#16513b">
   <title><?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?> · tabo</title>
   <?php if (is_file(__DIR__ . "/../assets/tailwind-build.css")): ?><link rel="stylesheet" href="/assets/tailwind-build.css"><?php endif; ?>
   <link rel="stylesheet" href="/assets/tabo.css">

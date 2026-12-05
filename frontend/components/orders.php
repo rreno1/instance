@@ -4,9 +4,9 @@ $title = $seller ? 'Seller orders' : 'My orders';
 $current = $seller ? '/seller/orders' : '/orders';
 require __DIR__ . '/layout.php';
 ?>
-<header class="mb-6"><h1><?= $title ?></h1><p class="muted"><?= $seller ? 'Review orders and update fulfillment.' : 'Review your orders and check their status.' ?></p></header>
+<header class="mb-6"><p class="eyebrow"><?= $seller ? 'Store workspace' : 'Your account' ?></p><h1><?= $title ?></h1><p class="muted"><?= $seller ? 'Review orders and update fulfillment.' : 'Review your orders and check their status.' ?></p></header>
 <?php if ($seller): ?><p><a class="button secondary" href="/seller/shop">Manage shop and menu</a></p><?php endif; ?>
-<section id="orders" class="stack" aria-live="polite"><p>Loading orders…</p></section>
+<section id="orders" class="stack order-list" aria-live="polite"><p>Loading orders…</p></section>
 <script<?= $nonceAttr ?>>
 const orders = document.querySelector('#orders');
 const sellerMode = <?= $seller ? 'true' : 'false' ?>;
@@ -19,7 +19,7 @@ function paymentBlock(order) {
   const labels = { unpaid: 'Not paid', reported: 'Awaiting store confirmation', not_found: 'Transfer not found', paid: 'Paid' };
   const route = '/api/v1/orders/' + encodeURIComponent(order.id) + '/payment-qr';
   const note = state === 'not_found' ? '<p>Check your reference or message the store. Do not send another payment.</p>' : '';
-  return `<section class="stack" aria-label="Payment">
+  return `<section class="stack payment-panel" aria-label="Payment">
     <p><strong>E-wallet · ${safe(labels[state])}</strong></p>
     ${order.wallet_reference ? `<p class="muted">Reference: ${safe(order.wallet_reference)}</p>` : ''}
     ${!sellerMode && state === 'unpaid' && order.status === 'placed' ? '<p class="muted">The QR appears here after the store accepts your order. Don’t pay yet.</p>' : ''}
@@ -39,6 +39,15 @@ function paymentBlock(order) {
       <p class="message" role="status" hidden></p></form>` : ''}
     </section>`;
 }
+function orderProgress(order) {
+  const stages = [['placed', 'Placed'], ['accepted','Accepted'], ['preparing','Preparing'],
+    order.method === 'delivery' ? ['out_for_delivery','Out for delivery'] : ['ready_for_pickup','Ready for pickup'],
+    ['completed','Completed']];
+  const active = stages.findIndex(([code]) => code === order.status);
+  if (active < 0) return '';
+  return `<ol class="order-progress" aria-label="Order progress">${stages.map(([, label], index) =>
+    `<li${index === active ? ' aria-current="step"' : ''}>${index < active ? '<span aria-hidden="true">✓ </span>' : ''}${label}</li>`).join('')}</ol>`;
+}
 async function loadOrders() {
   try {
     const response = await fetch(endpoint, { headers: { Accept: 'application/json' } });
@@ -51,6 +60,7 @@ async function loadOrders() {
       <header class="row"><div><h2>${safe(order.shop_name || 'Order')}</h2>
         <span class="muted">#${safe(String(order.id).slice(0, 8))} · ${safe(statusText(order.method))}</span></div>
         <span class="pill">${safe(statusText(order.status))}</span></header>
+      ${orderProgress(order)}
       <ul class="list">${(order.items ?? []).map((item) => `<li class="row">
         <span>${safe(item.quantity)} × ${safe(item.item_name)}</span><span>${money(item.unit_price_cents * item.quantity)}</span>
       </li>`).join('')}</ul>
@@ -69,7 +79,7 @@ async function loadOrders() {
         <label>Next status <select name="status">${order.next_statuses.map((status) => `<option value="${safe(status)}">${safe(statusText(status))}</option>`).join('')}</select></label>
         <button type="submit" class="button">Update status</button>
         <p class="message" role="status" hidden></p></form>` : ''}
-    </article>`).join('') : '<p class="panel muted">No orders yet.</p>';
+    </article>`).join('') : '<div class="panel stack"><strong>No orders yet</strong><p class="muted">When an order is placed, it will appear here.</p>' + (sellerMode ? '' : '<div><a class="button secondary" href="/">Browse the market</a></div>') + '</div>';
     if (location.hash.startsWith('#order-')) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'nearest' });
   } catch {
     orders.textContent = 'Could not load orders. Reload to try again.';
