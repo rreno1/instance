@@ -6,7 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 test('catalog and role pages use the nonce-bearing Tabo frontend', function () {
-    foreach (['/', '/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password'] as $path) {
+    foreach (['/', '/cart', '/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password'] as $path) {
         $page = $this->get($path);
         $page->assertOk();
         expect($page->headers->get('Content-Security-Policy'))->toContain("frame-ancestors 'none'");
@@ -36,4 +36,17 @@ test('buyer, seller and admin stay behind the session and role gates', function 
     $this->actingAs($verified)->get('/orders')->assertRedirect('/onboarding');
     $this->get('/admin')->assertForbidden();
     $this->get('/auth/google')->assertNotFound();
+});
+
+
+test('checkout lives on the cart page rather than in the storefront summary', function () {
+    $this->get('/')->assertOk()
+        ->assertSee('id="cart-area"', false)
+        ->assertSee('href="/cart"', false)
+        ->assertDontSee('id="checkout"', false)
+        ->assertDontSee('id="mobile-cart"', false);
+    $this->get('/cart')->assertOk()
+        ->assertSee('id="checkout"', false)
+        ->assertSee('id="order-review"', false)
+        ->assertSee('href="/auth/login?next=cart"', false);
 });

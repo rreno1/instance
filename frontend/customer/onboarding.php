@@ -21,6 +21,7 @@
   </form>
 </section>
 <script<?= $nonceAttr ?>>
+const setupDestination = new URLSearchParams(location.search).get('next') === 'cart' ? '/cart' : '/';
 const setupForm = document.querySelector('#onboarding-form');
 const setupMessage = document.querySelector('#onboarding-message');
 function showSetupMessage(text) { setupMessage.textContent = text; setupMessage.hidden = !text; }
@@ -28,7 +29,7 @@ sessionReady.then(() => {
   if (!sessionLoaded) { showSetupMessage('Could not load your account. Reload and try again.'); return; }
   if (!sessionUser) { location.replace('/auth/login'); return; }
   if (sessionUser.onboarding_complete || sessionUser.role !== 'customer') {
-    location.replace('/');
+    location.replace(setupDestination);
     return;
   }
   setupForm.elements.name.value = sessionUser.name ?? '';
@@ -57,7 +58,7 @@ setupForm.addEventListener('submit', async (event) => {
       showSetupMessage(validation || 'Could not save your profile. Please try again.');
       return;
     }
-    location.replace('/');
+    location.replace(setupDestination);
   } catch {
     showSetupMessage('Could not save your profile. Please try again.');
   } finally {

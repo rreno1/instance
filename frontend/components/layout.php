@@ -26,11 +26,14 @@ $nonceAttr = isset($taboNonce) ? ' nonce="' . htmlspecialchars($taboNonce, ENT_Q
         'store' => !empty($taboSession['onboarding_complete']) && ($taboSession['store_status'] ?? null) === 'approved'
           ? ['/' => 'Browse', '/seller/orders' => 'Store', '/seller/reviews' => 'Reviews', '/messages' => 'Messages']
           : ['/' => 'Browse', '/store/application' => 'My store'],
-        'customer' => ['/' => 'Browse', '/orders' => 'My orders', '/messages' => 'Messages'],
-        default => ['/' => 'Browse'],
+        'customer' => ['/' => 'Browse', '/cart' => 'Cart', '/orders' => 'My orders', '/messages' => 'Messages'],
+        default => ['/' => 'Browse', '/cart' => 'Cart'],
       };
+      if (in_array($current, ['/', '/cart'], true) && !isset($menu['/cart'])) {
+        $menu = array_slice($menu, 0, 1, true) + ['/cart' => 'Cart'] + $menu;
+      }
       foreach ($menu as $path => $label): ?>
-        <a href="<?= $path ?>"<?= $current === $path ? ' aria-current="page"' : '' ?>><?= $label ?></a>
+        <a href="<?= $path ?>"<?= $current === $path ? ' aria-current="page"' : '' ?>><?= $label ?><?php if ($path === '/cart'): ?><span id="nav-cart-count"></span><?php endif; ?></a>
       <?php endforeach; ?>
     </nav>
     <a class="button secondary" href="/auth/login" id="sign-in">Sign in</a>
@@ -69,7 +72,7 @@ const sessionReady = (async () => {
     document.querySelector('#sign-in').hidden = signedIn;
     document.querySelector('#sign-out').hidden = !signedIn;
     if (user?.role === 'customer' && user.email_verified && user.onboarding_complete === false && location.pathname !== '/onboarding') {
-      location.replace('/onboarding');
+      location.replace(location.pathname === '/cart' ? '/onboarding?next=cart' : '/onboarding');
       return;
     }
     if (user?.is_admin && !document.querySelector('.header-inner nav a[href="/admin"]')) {

@@ -127,7 +127,12 @@ async function submitAuth(action, fields) {
       else if (user?.role === 'store') location.assign(
         user.store_status === 'approved' && user.onboarding_complete ? '/seller/orders' : '/store/application',
       );
-      else location.assign(user?.onboarding_complete === false ? '/onboarding' : '/');
+      else {
+        const returnToCart = new URLSearchParams(location.search).get('next') === 'cart';
+        location.assign(user?.onboarding_complete === false
+          ? '/onboarding' + (returnToCart ? '?next=cart' : '')
+          : (returnToCart ? '/cart' : '/'));
+      }
     } else if (action === 'forgot-password') {
       showAuthMessage(data.message);
     } else if (action === 'reset-password') {

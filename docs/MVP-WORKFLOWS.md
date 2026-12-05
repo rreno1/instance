@@ -7,7 +7,7 @@ Laravel and MySQL are authoritative. The PHP/Tailwind frontend uses the Laravel 
 1. Register with email/password. Registration does not sign in the user.
 2. Enter the six-digit email code on the same registration screen, then sign in. If you leave before verifying, sign in with the password you chose to resume.
 3. Complete the customer profile and choose cash or e-wallet as an order-payment preference. This is not a payment: Tabo never asks for card numbers, wallet credentials or PINs and never processes charges.
-4. Open the storefront, browse products and place a single-store order. A store sets pickup and may offer its own delivery. Tabo does not assign riders or manage delivery in this MVP.
+4. Open the storefront, browse products, then place a single-store order from Cart. The storefront shows a small cart summary on desktop only. A store sets pickup and may offer its own delivery. Tabo does not assign riders or manage delivery in this MVP.
 5. Use order history and the private order thread. A completed order is eligible for one store review.
 
 ## Store

@@ -12,6 +12,7 @@ $store = ['auth', 'verified:login', EnsureStoreWorkspace::class];
 $admin = ['auth', 'verified:login', 'can:review-tabo-shops'];
 $pages = [
     '/' => ['index.php', 'home', []],
+    '/cart' => ['customer/cart.php', 'cart', []],
     '/orders' => ['customer/orders.php', 'orders', $customer],
     '/onboarding' => ['customer/onboarding.php', 'customer.onboarding', ['auth', 'verified:login']],
     '/messages' => ['messages.php', 'messages', ['auth', 'verified:login']],
