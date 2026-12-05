@@ -34,7 +34,6 @@ $nonceAttr = isset($taboNonce) ? ' nonce="' . htmlspecialchars($taboNonce, ENT_Q
       <?php endforeach; ?>
     </nav>
     <a class="button secondary" href="/auth/login" id="sign-in">Sign in</a>
-    <a class="button secondary" href="/auth/verify-email" id="verify-link" hidden>Verify email</a>
     <button class="button secondary" id="sign-out" type="button" hidden>Sign out</button>
   </div>
 </header>
@@ -69,7 +68,6 @@ const sessionReady = (async () => {
     signedIn = Boolean(user);
     document.querySelector('#sign-in').hidden = signedIn;
     document.querySelector('#sign-out').hidden = !signedIn;
-    document.querySelector('#verify-link').hidden = user?.email_verified !== false;
     if (user?.role === 'customer' && user.email_verified && user.onboarding_complete === false && location.pathname !== '/onboarding') {
       location.replace('/onboarding');
       return;

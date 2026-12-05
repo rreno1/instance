@@ -7,27 +7,26 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 $frontend = base_path('../frontend');
-$customer = ['auth', 'verified', EnsureCustomerOnboarded::class];
-$store = ['auth', 'verified', EnsureStoreWorkspace::class];
-$admin = ['auth', 'verified', 'can:review-tabo-shops'];
+$customer = ['auth', 'verified:login', EnsureCustomerOnboarded::class];
+$store = ['auth', 'verified:login', EnsureStoreWorkspace::class];
+$admin = ['auth', 'verified:login', 'can:review-tabo-shops'];
 $pages = [
     '/' => ['index.php', 'home', []],
     '/orders' => ['customer/orders.php', 'orders', $customer],
-    '/onboarding' => ['customer/onboarding.php', 'customer.onboarding', ['auth', 'verified']],
-    '/messages' => ['messages.php', 'messages', ['auth', 'verified']],
+    '/onboarding' => ['customer/onboarding.php', 'customer.onboarding', ['auth', 'verified:login']],
+    '/messages' => ['messages.php', 'messages', ['auth', 'verified:login']],
     '/seller/orders' => ['seller/orders.php', 'seller.orders', $store],
     '/seller/shop' => ['seller/shop.php', 'seller.shop', $store],
     '/seller/reviews' => ['seller/reviews.php', 'seller.reviews', $store],
     '/store/register' => ['store/register.php', 'store.register', []],
-    '/store/application' => ['store/application.php', 'store.application', ['auth', 'verified']],
-    '/store/onboarding' => ['store/onboarding.php', 'store.onboarding', ['auth', 'verified']],
+    '/store/application' => ['store/application.php', 'store.application', ['auth', 'verified:login']],
+    '/store/onboarding' => ['store/onboarding.php', 'store.onboarding', ['auth', 'verified:login']],
     '/admin' => ['admin/index.php', 'admin', $admin],
     '/admin/stores' => ['admin/stores.php', 'admin.stores', $admin],
     '/admin/users' => ['admin/users.php', 'admin.users', $admin],
     '/admin/audit' => ['admin/audit.php', 'admin.audit', $admin],
     '/auth/login' => ['auth/login.php', 'login', []],
     '/auth/register' => ['auth/register.php', 'register', []],
-    '/auth/verify-email' => ['auth/verify-email.php', 'verification.notice', []],
     '/auth/forgot-password' => ['auth/forgot-password.php', 'password.request', []],
     '/auth/reset-password' => ['auth/reset-password.php', 'password.reset', []],
 ];

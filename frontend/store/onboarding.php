@@ -62,7 +62,6 @@
   sessionReady.then(async () => {
     if (!sessionLoaded) { show('Could not load your account. Reload the page and try again.'); return; }
     if (!sessionUser) { location.replace('/auth/login'); return; }
-    if (sessionUser.email_verified === false) { location.replace('/auth/verify-email'); return; }
     try {
       const response = await fetch('/api/v1/store/application', {
         credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store',

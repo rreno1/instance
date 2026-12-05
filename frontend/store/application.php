@@ -70,7 +70,6 @@
   sessionReady.then(() => {
     if (!sessionLoaded) { message.textContent = 'Could not load your account. Reload the page and try again.'; return; }
     if (!sessionUser) { location.replace('/auth/login'); return; }
-    if (sessionUser.email_verified === false) { location.replace('/auth/verify-email'); return; }
     loadApplication();
   });
 })();

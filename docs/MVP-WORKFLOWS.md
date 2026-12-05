@@ -5,7 +5,7 @@ Laravel and MySQL are authoritative. The PHP/Tailwind frontend uses the Laravel 
 ## Customer
 
 1. Register with email/password. Registration does not sign in the user.
-2. Verify the email with a six-digit code, then sign in.
+2. Enter the six-digit email code on the same registration screen, then sign in. If you leave before verifying, sign in with the password you chose to resume.
 3. Complete the customer profile and choose cash or e-wallet as an order-payment preference. This is not a payment: Tabo never asks for card numbers, wallet credentials or PINs and never processes charges.
 4. Open the storefront, browse products and place a single-store order. A store sets pickup and may offer its own delivery. Tabo does not assign riders or manage delivery in this MVP.
 5. Use order history and the private order thread. A completed order is eligible for one store review.
@@ -14,7 +14,7 @@ Laravel and MySQL are authoritative. The PHP/Tailwind frontend uses the Laravel 
 
 1. Contact the operator outside Tabo. An administrator creates and shares a dedicated expiring invitation; there is no public store sign-up.
 2. Register from the invitation and submit the requested business proof. The proof is private and is not an image in the public store profile.
-3. Verify the email, then wait for approval. A pending or rejected store cannot publish products. A suspended store cannot take new orders.
+3. Enter the six-digit email code on the same application screen, then sign in to see the approval status. A pending or rejected store cannot publish products. A suspended store cannot take new orders.
 4. After approval, finish the store profile before opening the store: use a profile image, cover image, and a pickup or store-delivery setting. Add products in the store workspace.
 5. Use the inbox for order messages and unread counts; see reviews received. Chats are scoped to the buyer and store on the same order, not the general public. Tabo does not send SMS, push alerts, or payments in this phase.
 

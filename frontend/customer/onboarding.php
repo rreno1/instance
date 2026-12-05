@@ -27,7 +27,6 @@ function showSetupMessage(text) { setupMessage.textContent = text; setupMessage.
 sessionReady.then(() => {
   if (!sessionLoaded) { showSetupMessage('Could not load your account. Reload and try again.'); return; }
   if (!sessionUser) { location.replace('/auth/login'); return; }
-  if (!sessionUser.email_verified) { location.replace('/auth/verify-email'); return; }
   if (sessionUser.onboarding_complete || sessionUser.role !== 'customer') {
     location.replace('/');
     return;

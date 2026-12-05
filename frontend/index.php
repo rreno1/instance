@@ -276,7 +276,7 @@ form.addEventListener('submit', async (event) => {
   if (pending || !cart.size || !chosenShop()) return;
   if (!sessionLoaded) { notify('Could not check your sign-in. Please reload and try again.'); return; }
   if (!signedIn) { notify('Sign in to place your order.'); document.querySelector('#sign-in').focus(); return; }
-  if (sessionUser?.email_verified === false) { notify('Verify your email before placing an order.'); document.querySelector('#verify-link').focus(); return; }
+  if (sessionUser?.email_verified === false) { notify('Sign out, then sign in to finish verifying your email before ordering.'); document.querySelector('#sign-out').focus(); return; }
   if (sessionUser?.role !== 'customer') { notify('Use a customer account to place an order.'); return; }
   const payload = { shop_id: shopId, method: methodField.value, payment_method: payMethod.value,
     items: [...cart.entries()].map(([id, line]) => ({ id, quantity: line.quantity })),

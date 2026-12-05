@@ -21,8 +21,10 @@
     <p class="muted" id="store-register-document-help">Upload one PDF, JPEG, or PNG (up to 5 MB). This file is for application review and is not part of your public storefront.</p>
     <button type="submit" class="button">Submit application</button>
   </form>
-  <div class="auth-links"><a href="/auth/verify-email">Verify email</a><a href="/auth/login">Sign in</a></div>
+  <?php require __DIR__ . '/../components/inline-verification.php'; ?>
+  <div class="auth-links" id="store-register-links"><a href="/auth/login">Sign in</a></div>
 </section>
+<?php require __DIR__ . '/../components/auth-api.php'; ?>
 <script<?= $nonceAttr ?>>
 (() => {
   const form = document.querySelector('#store-register-form');
@@ -91,13 +93,13 @@
         return;
       }
       const data = await response.json().catch(() => ({}));
-      try {
-        sessionStorage.setItem('tabo.verification-email', String(payload.get('email')));
-        sessionStorage.setItem('tabo.verification-note', data.verification_sent === false
-          ? 'Application submitted. Request a new code to verify your email.'
-          : 'Application submitted. Enter the code sent to your invited email address.');
-      } catch {}
-      location.assign('/auth/verify-email');
+      form.reset();
+      form.hidden = true;
+      document.querySelector('#store-register-title').parentElement.hidden = true;
+      document.querySelector('#store-register-links').hidden = true;
+      startInlineVerification(String(payload.get('email')), data.verification_sent === false
+        ? 'Application submitted. Request a new code to verify your email.'
+        : 'Application submitted. Enter the code sent to your invited email address.');
     } catch {
       show('Could not submit your application. Check your connection and try again.');
     } finally {

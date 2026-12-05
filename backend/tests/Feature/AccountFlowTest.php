@@ -15,6 +15,23 @@ final class AccountFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_verification_has_no_standalone_page_or_navigation_link(): void
+    {
+        $this->get('/auth/verify-email')->assertNotFound();
+
+        foreach (['/auth/register', '/store/register', '/auth/login'] as $page) {
+            $this->get($page)->assertOk()
+                ->assertSee('id="inline-verification" class="stack" hidden', false)
+                ->assertDontSee('href="/auth/verify-email"', false)
+                ->assertDontSee('auth-monogram');
+        }
+
+        $this->get('/')->assertOk()->assertDontSee('href="/auth/verify-email"', false);
+        $this->actingAs(User::factory()->unverified()->create());
+        $this->get('/onboarding')->assertRedirect('/auth/login');
+        $this->getJson('/api/v1/orders')->assertForbidden();
+    }
+
     public function test_registration_verification_and_session_login(): void
     {
         Notification::fake();
