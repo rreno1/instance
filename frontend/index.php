@@ -1,20 +1,14 @@
 <?php $title = 'Shop local'; $current = '/'; require __DIR__ . '/components/layout.php'; ?>
-<section class="market-hero" aria-labelledby="market-title">
-  <div class="hero-copy">
-    <p class="hero-kicker"><span aria-hidden="true"></span> THE LOCAL MARKETPLACE</p>
-    <h1 id="market-title">Shop local.<br><em>Eat well.</em></h1>
-    <p>Find favorites from local stores. Pick up your order or get it delivered by the shop.</p>
-    <a class="button hero-cta" href="#market">Explore the market <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" width="16" height="16" stroke-width="2"><path d="M7 7l10 10M7 17h10V7" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+<header class="market-intro" aria-labelledby="market-title">
+  <div class="market-intro-copy">
+    <h1 id="market-title">Shop local.</h1>
+    <p>Order from neighborhood stores for pickup or store delivery.</p>
   </div>
-  <div class="hero-art" aria-hidden="true">
-    <div class="hero-art-top"><span>FRESH FINDS</span><span>01 / MARKET</span></div>
-    <div class="hero-emblem"><span>t.</span></div>
-    <div class="hero-art-bottom"><span>MADE LOCAL</span><span>PHILIPPINES</span></div>
-  </div>
-</section>
+  <div class="market-orbit" aria-hidden="true"><div class="market-emblem">t.</div></div>
+</header>
 <div class="market-layout" id="market">
-  <section class="stack market-catalog" aria-labelledby="shop-title">
-    <header class="section-title"><div><p class="eyebrow">Discover</p><h2 id="shop-title">Explore the market</h2></div><span id="result-count" class="muted" role="status"></span></header>
+  <section class="panel market-catalog" aria-labelledby="shop-title">
+    <header class="section-title"><h2 id="shop-title">Explore the market</h2><span id="result-count" class="muted" role="status"></span></header>
     <div class="market-tools">
       <label class="search-box"><span class="visually-hidden">Search products or stores</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.4 15.4 4.3 4.3"/></svg><input id="search" type="search" placeholder="Search products or stores"></label>
       <div class="market-filters" aria-label="Filter by fulfillment" role="group">
@@ -50,7 +44,7 @@
 </div>
 <dialog id="order-review" class="order-dialog" aria-labelledby="review-title">
   <div class="stack">
-    <header class="row"><div><p class="eyebrow">One last look</p><h2 id="review-title">Review your order</h2></div><button id="close-review" class="button secondary" aria-label="Close order review" type="button">×</button></header>
+    <header class="row"><h2 id="review-title">Review your order</h2><button id="close-review" class="button secondary" aria-label="Close order review" type="button">×</button></header>
     <div id="review-details" class="stack"></div>
     <p id="review-message" class="message" role="status" hidden></p>
     <div class="review-actions"><button id="edit-order" class="button secondary" type="button">Edit order</button><button id="confirm-order" class="button" type="button">Place order</button></div>
@@ -79,7 +73,6 @@ const review = document.querySelector('#order-review');
 const reviewMessage = document.querySelector('#review-message');
 const confirmOrder = document.querySelector('#confirm-order');
 const cartShortcut = document.querySelector('#cart-shortcut');
-document.body.classList.add('market-page');
 const demoItems = new Map([['Chicken Adobo Bowl', 'adobo'], ['Pancit Canton', 'pancit'], ['Turon', 'turon'], ['Calamansi Cooler', 'calamansi']]);
 const chosenShop = () => shops.find((shop) => String(shop.id) === shopId);
 function notify(message) {
@@ -222,11 +215,17 @@ function selectFilter(next) {
   renderCatalog();
 }
 filterButtons.forEach((button) => button.addEventListener('click', () => selectFilter(button.dataset.filter)));
-cartShortcut.addEventListener('click', () => { document.querySelector('#cart-title').setAttribute('tabindex', '-1'); document.querySelector('#cart-title').focus({ preventScroll: true }); });
+cartShortcut.addEventListener('click', (event) => {
+  event.preventDefault();
+  const heading = document.querySelector('#cart-title');
+  heading.tabIndex = -1;
+  document.querySelector('#cart-area').scrollIntoView({ block: 'start' });
+  heading.focus({ preventScroll: true });
+});
 const cartHeader = document.querySelector('#cart-area');
 if ('IntersectionObserver' in window) {
   new IntersectionObserver(([entry]) => {
-    document.body.classList.toggle('cart-in-view', entry.isIntersecting);
+    document.body.classList.toggle('cart-in-view', entry.isIntersecting || entry.boundingClientRect.top < 0);
   }, { threshold: 0 }).observe(cartHeader);
 }
 catalog.addEventListener('click', (event) => {

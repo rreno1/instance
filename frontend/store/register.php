@@ -1,7 +1,6 @@
 <?php $title = 'Register your store'; $current = '/store/register'; require __DIR__ . '/../components/layout.php'; ?>
 <section class="panel auth-panel stack" aria-labelledby="store-register-title">
   <header>
-    <p class="eyebrow">Invited store owner</p>
     <h1 id="store-register-title">Register your store</h1>
     <p class="muted">Create your store account and submit your business document for review.</p>
   </header>

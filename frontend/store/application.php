@@ -1,7 +1,6 @@
 <?php $title = 'Store application'; $current = '/store/application'; require __DIR__ . '/../components/layout.php'; ?>
 <section class="panel auth-panel stack" aria-labelledby="store-application-title">
   <header>
-    <p class="eyebrow">Store account</p>
     <h1 id="store-application-title">Store application</h1>
     <p class="muted">Check your review status and see what to do next.</p>
   </header>

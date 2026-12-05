@@ -1,7 +1,6 @@
 <?php $title = 'Set up your storefront'; $current = '/store/onboarding'; require __DIR__ . '/../components/layout.php'; ?>
 <section class="panel auth-panel stack" aria-labelledby="store-onboarding-title">
   <header>
-    <p class="eyebrow">Approved store</p>
     <h1 id="store-onboarding-title">Set up your storefront</h1>
     <p class="muted">Add your shop details and choose how customers can receive orders. Saving this form does not open the shop.</p>
   </header>

@@ -4,7 +4,7 @@ $title = $seller ? 'Seller orders' : 'My orders';
 $current = $seller ? '/seller/orders' : '/orders';
 require __DIR__ . '/layout.php';
 ?>
-<header class="mb-6"><p class="eyebrow"><?= $seller ? 'Store workspace' : 'Your account' ?></p><h1><?= $title ?></h1><p class="muted"><?= $seller ? 'Review orders and update fulfillment.' : 'Review your orders and check their status.' ?></p></header>
+<header class="mb-6"><h1><?= $title ?></h1><p class="muted"><?= $seller ? 'Review orders and update fulfillment.' : 'Review your orders and check their status.' ?></p></header>
 <?php if ($seller): ?><p><a class="button secondary" href="/seller/shop">Manage shop and menu</a></p><?php endif; ?>
 <section id="orders" class="stack order-list" aria-live="polite"><p>Loading orders…</p></section>
 <script<?= $nonceAttr ?>>

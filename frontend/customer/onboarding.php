@@ -1,7 +1,6 @@
 <?php $title = 'Finish setting up your account'; $current = '/onboarding'; require __DIR__ . '/../components/layout.php'; ?>
 <section class="panel auth-panel stack" aria-labelledby="onboarding-title">
   <header>
-    <p class="eyebrow">Customer setup</p>
     <h1 id="onboarding-title">Set up your profile</h1>
     <p class="muted">Save your contact and checkout preferences once. You can still review the details when placing an order.</p>
   </header>

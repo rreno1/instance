@@ -15,14 +15,9 @@ $isNewPassword = $authMode !== 'login';
 require __DIR__ . '/layout.php';
 ?>
 <div class="auth-layout">
-  <aside class="auth-brand-pane" aria-label="About Tabo">
-    <p class="hero-kicker"><span aria-hidden="true"></span> THE LOCAL MARKETPLACE</p>
-    <div class="auth-brand-content"><span class="auth-monogram" aria-hidden="true">t.</span><p>Shop local.<br><em>Eat well.</em></p></div>
-    <p>One account for orders, updates, and your neighborhood favorites.</p>
-  </aside>
   <section class="panel auth-panel auth-card stack" aria-labelledby="auth-title">
     <header>
-      <p class="eyebrow"><?= $needsCode ? 'Email verification' : 'Your Tabo account' ?></p>
+      <span class="auth-monogram" aria-hidden="true">t.</span>
       <h1 id="auth-title"><?= $title ?></h1>
       <p class="muted"><?= $description ?></p>
     </header>
