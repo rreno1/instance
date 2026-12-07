@@ -99,7 +99,7 @@ function renderCart() {
   placeButton.textContent = 'Review order';
 }
 sessionReady.then(async () => {
-  if (shops.length) renderCart();
+  if (cartReady) renderCart();
   if (sessionUser?.role !== 'customer' || !sessionUser.onboarding_complete) return;
   try {
     const response = await fetch('/api/v1/customer/profile', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -109,7 +109,7 @@ sessionReady.then(async () => {
     if (!form.elements.phone.value) form.elements.phone.value = profile.phone || '';
     if (!form.elements.delivery_address.value) form.elements.delivery_address.value = profile.address || '';
     paymentPreference = profile.payment_preference === 'e_wallet' ? 'e_wallet' : 'cash';
-    if (!pending && shops.length) renderCart();
+    if (!pending && cartReady) renderCart();
   } catch { /* The user can still enter their contact details manually. */ }
 });
 cartView.addEventListener('click', (event) => {
@@ -119,7 +119,7 @@ cartView.addEventListener('click', (event) => {
   if (!line) return;
   line.quantity = Math.min(25, line.quantity + Number(button.dataset.step));
   if (line.quantity <= 0) cart.delete(button.dataset.qty);
-  if (!cart.size) shopId = null;
+  if (!cart.size) { shopId = null; cartShop = null; }
   saveCart();
   notify('');
   renderCart();
@@ -191,6 +191,7 @@ confirmOrder.addEventListener('click', async () => {
     if (!result.id) throw new Error('Could not confirm the order. Try again without changing the details.');
     cart.clear();
     shopId = null;
+    cartShop = null;
     lastRequest = null;
     saveCart();
     form.reset();
@@ -206,15 +207,17 @@ confirmOrder.addEventListener('click', async () => {
     renderCart();
   }
 });
-window.addEventListener('pageshow', (event) => {
-  if (event.persisted && shops.length) { restoreCart(); renderCart(); }
-});
-loadCartCatalog().then(() => {
+function refreshCart() {
+  cartView.setAttribute('aria-busy', 'true');
+  loadCartCatalog().then(() => {
   renderCart();
   cartView.setAttribute('aria-busy', 'false');
 }).catch(() => {
   cartView.textContent = 'Could not load your cart. Reload the page to try again.';
   cartView.setAttribute('aria-busy', 'false');
-});
+  });
+}
+window.addEventListener('pageshow', (event) => { if (event.persisted && !pending) refreshCart(); });
+refreshCart();
 </script>
 <?php require __DIR__ . '/../components/footer.php'; ?>

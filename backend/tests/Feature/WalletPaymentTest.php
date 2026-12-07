@@ -37,9 +37,9 @@ final class WalletPaymentTest extends TestCase
             'wallet_qr' => $this->qr(), 'wallet_owner_confirmed' => '1',
         ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('has_wallet_qr', true);
         $this->get('/api/v1/seller/shop/wallet-qr')->assertOk()->assertHeader('Content-Type', 'image/png');
-        $this->getJson('/api/v1/catalog')->assertJsonPath('shops.0.supports_wallet', true)->assertJsonMissingPath('shops.0.wallet_qr_path');
 
         $item = DB::table('menu_items')->insertGetId(['shop_id' => $shop, 'name' => 'Rice', 'price_cents' => 5000, 'is_available' => true]);
+        $this->getJson('/api/v1/catalog')->assertJsonPath('shops.0.supports_wallet', true)->assertJsonMissingPath('shops.0.wallet_qr_path');
         $request = ['shop_id' => $shop, 'method' => 'pickup', 'items' => [['id' => $item, 'quantity' => 2]],
             'phone' => '09123456789', 'request_id' => (string) Str::uuid(), 'payment_method' => 'e_wallet'];
         $order = $this->actingAs($buyer)->postJson('/api/v1/orders', $request + ['wallet_payment_status' => 'paid'])

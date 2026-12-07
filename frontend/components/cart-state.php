@@ -3,7 +3,9 @@ const cartStorageKey = 'tabo.checkout-cart.v1';
 const cart = new Map();
 let shops = [];
 let shopId = null;
-const chosenShop = () => shops.find((shop) => String(shop.id) === shopId);
+let cartShop = null;
+let cartReady = false;
+const chosenShop = () => cartShop;
 function notify(message) {
   const status = document.querySelector('#cart-message');
   status.textContent = message;
@@ -18,29 +20,38 @@ function saveCart() {
     return true;
   } catch { return false; }
 }
-function restoreCart() {
-  cart.clear();
-  shopId = null;
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(cartStorageKey));
-    if (!saved || typeof saved.shopId !== 'string' || !Array.isArray(saved.items)) return;
-    const shop = shops.find((entry) => String(entry.id) === saved.shopId);
-    if (!shop) { sessionStorage.removeItem(cartStorageKey); notify('Your saved shop is no longer available.'); return; }
-    let unavailable = false;
-    for (const line of saved.items.slice(0, 25)) {
-      const item = shop.items.find((entry) => String(entry.id) === line?.id);
-      if (!item || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 25) {
-        unavailable = true;
-        continue;
-      }
-      cart.set(line.id, { name: item.name, quantity: line.quantity, price: Number(item.price_cents) });
-    }
-    shopId = cart.size ? saved.shopId : null;
-    saveCart();
-    if (unavailable) notify('Some saved items are no longer available. Review the updated cart before ordering.');
-  } catch {
-    // Treat malformed or unavailable storage as an empty cart.
+async function restoreCart() {
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(cartStorageKey)); }
+  catch { saved = null; }
+  if (!saved || !/^\d+$/.test(String(saved.shopId)) || !Array.isArray(saved.items)) {
+    cart.clear(); shopId = null; cartShop = null;
+    return;
   }
+  const entries = [...new Map(saved.items.slice(0, 25)
+    .filter((line) => /^\d+$/.test(String(line?.id)) && Number.isInteger(line?.quantity)
+      && line.quantity > 0 && line.quantity <= 25)
+    .map((line) => [String(line.id), line.quantity]))];
+  const shopParam = String(saved.shopId);
+  if (!entries.length) { cart.clear(); shopId = null; cartShop = null; saveCart(); return; }
+  const params = new URLSearchParams({shop_id: shopParam});
+  entries.forEach(([id]) => params.append('items[]', id));
+  const response = await fetch('/api/v1/catalog/cart?' + params, {headers: {Accept: 'application/json'}});
+  if (!response.ok) throw new Error('Could not refresh the cart.');
+  const result = await response.json();
+  if (!Array.isArray(result.shops)) throw new Error('Could not refresh the cart.');
+  const shop = result.shops.find((entry) => String(entry.id) === shopParam);
+  const itemMap = new Map((shop?.items ?? []).map((entry) => [String(entry.id), entry]));
+  cart.clear();
+  for (const [id, quantity] of entries) {
+    const item = itemMap.get(id);
+    if (item) cart.set(id, {name: item.name, quantity, price: Number(item.price_cents)});
+  }
+  cartShop = cart.size ? shop : null;
+  shopId = cart.size ? shopParam : null;
+  saveCart();
+  if (!shop) notify('Your saved shop or items are no longer available.');
+  else if (cart.size !== entries.length) notify('Some saved items are no longer available. Review the updated cart before ordering.');
 }
 const cartQuantity = () => [...cart.values()].reduce((sum, line) => sum + line.quantity, 0);
 const cartSubtotal = () => [...cart.values()].reduce((sum, line) => sum + line.price * line.quantity, 0);
@@ -51,11 +62,8 @@ function showCartCount() {
   document.querySelector('#cart-count').textContent = qty + (qty === 1 ? ' item' : ' items');
 }
 async function loadCartCatalog() {
-  const response = await fetch('/api/v1/catalog', {headers: {Accept: 'application/json'}});
-  if (!response.ok) throw new Error('Catalog unavailable.');
-  const result = await response.json();
-  if (!Array.isArray(result.shops)) throw new Error('Catalog unavailable.');
-  shops = result.shops;
-  restoreCart();
+  cartReady = false;
+  await restoreCart();
+  cartReady = true;
 }
 </script>

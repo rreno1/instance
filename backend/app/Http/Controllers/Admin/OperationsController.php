@@ -29,11 +29,17 @@ final class OperationsController
     {
         $validated = $request->validate(['q' => ['nullable', 'string', 'max:80']]);
         $term = trim($validated['q'] ?? '');
-        $users = User::query()->select(['id', 'name', 'email', 'role', 'email_verified_at', 'is_admin'])
-            ->when($term !== '', fn ($query) => $query->where(function ($query) use ($term): void {
-                $query->where('name', 'like', '%'.$term.'%')->orWhere('email', 'like', '%'.$term.'%');
-            }))
-            ->latest('id')->paginate(25);
+        $query = User::query()->select(['id', 'name', 'email', 'role', 'email_verified_at', 'is_admin']);
+        if (filter_var($term, FILTER_VALIDATE_EMAIL) !== false) {
+            // Submitted full addresses can use the unique email index.
+            $query->where('email', mb_strtolower($term));
+        } elseif ($term !== '') {
+            $pattern = '%'.strtr(mb_strtolower($term), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(fn ($match) => $match
+                ->whereRaw("lower(name) like ? escape '!'", [$pattern])
+                ->orWhereRaw("lower(email) like ? escape '!'", [$pattern]));
+        }
+        $users = $query->latest('id')->paginate(25)->withQueryString();
 
         return response()->json($users)->header('Cache-Control', 'private, no-store');
     }

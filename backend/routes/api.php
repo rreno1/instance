@@ -1,8 +1,14 @@
 <?php
 
+use App\Http\Controllers\PublicCatalog\CatalogController;
 use App\Services\AccountSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1/catalog')->middleware('throttle:120,1,tabo-catalog')->group(function (): void {
+    Route::get('/', [CatalogController::class, 'index']);
+    Route::get('cart', [CatalogController::class, 'cart']);
+});
 
 Route::prefix('v1')->middleware(['web', 'throttle:120,1'])->group(function (): void {
     Route::get('csrf-token', function () {

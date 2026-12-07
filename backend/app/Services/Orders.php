@@ -92,8 +92,21 @@ final class Orders
         } else {
             $query->where('buyer_id', $user);
         }
-        $orders = $query->when($seller, fn ($query) => $query->orderByRaw("CASE WHEN wallet_payment_status = 'reported' THEN 0 ELSE 1 END"))
-            ->latest('id')->limit(100)->get();
+        if ($seller) {
+            // Fetch pending wallet reports first without sorting the whole shop history.
+            $reported = (clone $query)->where('wallet_payment_status', 'reported')->latest('id')->limit(100)->get();
+            $remaining = 100 - $reported->count();
+            $orders = $remaining === 0 ? $reported : $reported->concat(
+                $query->where(fn ($other) => $other->whereNull('wallet_payment_status')
+                    ->orWhere('wallet_payment_status', '<>', 'reported'))
+                    ->latest('id')->limit($remaining)->get(),
+            );
+        } else {
+            $orders = $query->latest('id')->limit(100)->get();
+        }
+        if ($orders->isEmpty()) {
+            return [];
+        }
         $activeShops = DB::table('shops')->whereIn('id', $orders->pluck('shop_id'))->where('status', 'approved')->pluck('id', 'id');
         $items = DB::table('order_items')->whereIn('order_id', $orders->pluck('id'))
             ->get(['order_id', 'menu_item_id', 'item_name', 'quantity', 'unit_price_cents'])->groupBy('order_id');

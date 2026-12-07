@@ -5,7 +5,6 @@ use App\Http\Controllers\Commerce\OrderMessagingController;
 use App\Http\Controllers\Commerce\WalletPaymentController;
 use App\Http\Controllers\Customer\CustomerProfileController;
 use App\Http\Controllers\Customer\OrderController as CustomerOrderController;
-use App\Http\Controllers\PublicCatalog\CatalogController;
 use App\Http\Controllers\Seller\OrderController as SellerOrderController;
 use App\Http\Controllers\Seller\ShopController as SellerShopController;
 use App\Http\Controllers\Seller\StoreReviewController;
@@ -13,7 +12,6 @@ use App\Http\Middleware\EnsureCustomerOnboarded;
 use App\Http\Middleware\EnsureStoreWorkspace;
 use Illuminate\Support\Facades\Route;
 
-Route::get('catalog', [CatalogController::class, 'index']);
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('customer/profile', [CustomerProfileController::class, 'show']);

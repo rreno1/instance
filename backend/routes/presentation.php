@@ -69,10 +69,18 @@ foreach ($pages as $url => [$template, $name, $middleware]) {
 }
 
 foreach (['tabo.css', 'tailwind-build.css', 'demo-food.webp'] as $asset) {
-    Route::get('/assets/'.$asset, function () use ($frontend, $asset) {
+    Route::get('/assets/'.$asset, function (Request $request) use ($frontend, $asset) {
         $file = $frontend.'/assets/'.$asset;
         abort_unless(is_file($file), 404);
 
-        return response()->file($file, ['Content-Type' => $asset === 'demo-food.webp' ? 'image/webp' : 'text/css; charset=UTF-8']);
-    });
+        $response = response()->file($file, [
+            'Content-Type' => $asset === 'demo-food.webp' ? 'image/webp' : 'text/css; charset=UTF-8',
+            'Cache-Control' => 'public, max-age=300',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+        $response->setAutoEtag();
+        $response->isNotModified($request);
+
+        return $response;
+    })->withoutMiddleware('web');
 }
