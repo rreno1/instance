@@ -9,6 +9,8 @@ import sqlite3
 
 parser = argparse.ArgumentParser()
 parser.add_argument("database", type=Path)
+parser.add_argument("--accounts", type=int, choices=(100_000, 300_000), default=100_000)
+parser.add_argument("--messages", action="store_true", help="Seed three messages per historical order")
 args = parser.parse_args()
 db = args.database
 if not db.is_absolute() or not db.name.startswith("tabo-load-") or db.suffix != ".sqlite" or db.is_symlink():
@@ -17,7 +19,8 @@ seed_hash = os.environ.get("TABO_BENCH_HASH", "")
 if not re.fullmatch(r"\$argon2id\$v=19\$m=65536,t=4,p=1\$[+/A-Za-z0-9]+\$[+/A-Za-z0-9]+", seed_hash):
     parser.error("set TABO_BENCH_HASH to an Argon2id hash of a generated test-only password")
 
-users, sellers, orders, items_per_shop = 100_000, 1_200, 120_000, 24
+users = args.accounts
+sellers, orders, items_per_shop = users * 12 // 1000, users * 12 // 10, 24
 time = "2026-12-07 12:00:00"
 with sqlite3.connect(db.resolve().as_uri() + "?mode=rw", uri=True) as c:
     c.execute("PRAGMA foreign_keys=ON")
@@ -58,9 +61,16 @@ with sqlite3.connect(db.resolve().as_uri() + "?mode=rw", uri=True) as c:
         ((i,((0 if i%5==0 else i%sellers)*items_per_shop+1),"Market product 01",4425,1)
          for i in range(1,orders+1))
     )
+    if args.messages:
+        c.executemany(
+            "INSERT INTO order_messages(order_id,sender_id,body,created_at) VALUES (?,?,?,?)",
+            ((i, (sellers+2+(i % (users-sellers-1))) if j != 1 else (2 if i%5==0 else 2+(i%sellers)),
+              f"Synthetic order message {j+1} for order {i}.", time)
+             for i in range(1, orders+1) for j in range(3))
+        )
     if c.execute("PRAGMA foreign_key_check").fetchone():
         raise SystemExit("fixture integrity failed")
     assert c.execute("SELECT COUNT(*) FROM users").fetchone()[0] == users
     assert c.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == orders
     c.execute("ANALYZE")
-    print(json.dumps({"accounts":users,"stores":sellers,"products":sellers*items_per_shop,"historical_orders":orders}))
+    print(json.dumps({"accounts":users,"stores":sellers,"products":sellers*items_per_shop,"historical_orders":orders,"messages":orders*3 if args.messages else 0}))

@@ -8,6 +8,8 @@ use Illuminate\Validation\ValidationException;
 
 final class WalletPayments
 {
+    public function __construct(private readonly OrderMessages $messages) {}
+
     public function report(int $buyer, int $id, string $reference): void
     {
         try {
@@ -58,8 +60,6 @@ final class WalletPayments
 
     private function notice(int $order, int $sender, string $body): void
     {
-        DB::table('order_messages')->insert([
-            'order_id' => $order, 'sender_id' => $sender, 'body' => $body, 'is_notice' => true, 'created_at' => now(),
-        ]);
+        $this->messages->append($order, $sender, $body, notice: true);
     }
 }

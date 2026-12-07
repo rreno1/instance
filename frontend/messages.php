@@ -5,6 +5,10 @@
     <header class="row"><h2 id="inbox-heading">Inbox</h2><button id="refresh-inbox" class="button secondary">Refresh</button></header>
     <p id="unread-total" class="muted" role="status"></p>
     <ul id="message-threads" class="list" aria-label="Order threads"></ul>
+    <nav id="inbox-page-controls" class="row" aria-label="Inbox pages" hidden>
+      <button id="newer-threads" class="button secondary" type="button">Newer conversations</button>
+      <button id="older-threads" class="button secondary" type="button">Older conversations</button>
+    </nav>
   </section>
   <section class="panel stack" aria-labelledby="thread-heading">
     <h2 id="thread-heading">Select an order</h2>
@@ -25,28 +29,53 @@ const messageForm = document.querySelector('#send-message');
 const olderMessages = document.querySelector('#older-messages');
 const threadState = document.querySelector('#thread-state');
 let activeOrder = null, oldestPage = null, generation = 0;
+let inboxCursor = null, olderInbox = null, inboxTrail = [], inboxController;
+const inboxControls = document.querySelector('#inbox-page-controls');
+const olderThreads = document.querySelector('#older-threads');
+const newerThreads = document.querySelector('#newer-threads');
 const startingOrder = new URLSearchParams(location.search).get('order');
 function status(message) {
   threadState.hidden = !message;
   threadState.textContent = message;
 }
-async function loadInbox() {
+async function loadInbox(before = inboxCursor, trail = inboxTrail) {
+  inboxController?.abort();
+  const controller = new AbortController();
+  inboxController = controller;
+  threads.setAttribute('aria-busy', 'true');
+  olderThreads.disabled = newerThreads.disabled = true;
   try {
-    const response = await fetch('/api/v1/messages', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const url = '/api/v1/messages' + (before ? '?before=' + encodeURIComponent(before) : '');
+    const response = await fetch(url, {credentials: 'same-origin', headers: {Accept: 'application/json'}, signal: controller.signal});
     if (!response.ok) throw new Error();
-    const { threads: result } = await response.json();
+    const {threads: result, next_before: next} = await response.json();
+    if (controller !== inboxController) return;
+    inboxCursor = before;
+    olderInbox = next;
+    inboxTrail = trail;
     const unread = result.reduce((sum, thread) => sum + Number(thread.unread_count || 0), 0);
-    document.querySelector('#unread-total').textContent = unread ? unread + ' unread' : 'No unread messages';
+    document.querySelector('#unread-total').textContent = unread ? unread + ' unread on this page' : 'No unread messages on this page';
     threads.innerHTML = result.length ? result.map((thread) => `<li><button class="button secondary" type="button" data-order="${safe(thread.order_id)}">
       ${safe(thread.shop_name)} · Order ${safe(thread.order_id)}${Number(thread.unread_count) ? ' · ' + safe(thread.unread_count) + ' unread' : ''}</button></li>`).join('')
-      : '<li class="muted">No conversations yet. Open an order to start one.</li>';
-  } catch {
-    threads.innerHTML = '<li>Could not load the inbox.</li>';
+      : '<li class="muted">No conversations on this page.</li>';
+  } catch (error) {
+    if (controller !== inboxController || error.name === 'AbortError') return;
+    threads.innerHTML = '<li>Could not load the inbox. Use Refresh to try again.</li>';
+  } finally {
+    if (controller === inboxController) {
+      threads.setAttribute('aria-busy', 'false');
+      inboxControls.hidden = !inboxTrail.length && !olderInbox;
+      olderThreads.disabled = !olderInbox;
+      newerThreads.disabled = inboxTrail.length === 0;
+    }
   }
 }
+olderThreads.addEventListener('click', () => { if (olderInbox) loadInbox(olderInbox,[...inboxTrail,inboxCursor]); });
+newerThreads.addEventListener('click', () => { if (inboxTrail.length) loadInbox(inboxTrail.at(-1),inboxTrail.slice(0,-1)); });
 async function loadThread(order, before = null) {
   if (!/^\d+$/.test(order)) return;
   const nonce = ++generation;
+  const seenInboxRequest = inboxController;
   const replacing = activeOrder !== order;
   activeOrder = order;
   if (replacing) {
@@ -84,7 +113,7 @@ async function loadThread(order, before = null) {
         method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-TOKEN': token, Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({ through_id: data.messages[data.messages.length - 1].id }),
       });
-      if (read.ok) await loadInbox();
+      if (read.ok && nonce === generation && seenInboxRequest === inboxController) await loadInbox();
     }
   } catch {
     if (nonce === generation) status('Could not load this conversation.');
@@ -94,7 +123,7 @@ threads.addEventListener('click', (event) => {
   const button = event.target.closest('[data-order]');
   if (button) loadThread(button.dataset.order);
 });
-document.querySelector('#refresh-inbox').addEventListener('click', () => { loadInbox(); if (activeOrder) loadThread(activeOrder); });
+document.querySelector('#refresh-inbox').addEventListener('click', () => { loadInbox(null, []); if (activeOrder) loadThread(activeOrder); });
 olderMessages.addEventListener('click', () => { if (activeOrder && oldestPage) loadThread(activeOrder, oldestPage); });
 messageForm.addEventListener('submit', async (event) => {
   event.preventDefault();
