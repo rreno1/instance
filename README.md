@@ -5,10 +5,14 @@ Local food ordering for pickup or delivery by the shop. Tabo does not collect pa
 ## Layout
 
 - `backend/`: Laravel 13 API. Controllers are grouped under `Auth`, `PublicCatalog`, `Customer`, `Seller`, and `Admin`; its models, migrations, and order service own pricing, fulfillment, and status rules. MySQL is the production target; SQLite is available for isolated development and tests.
-- `frontend/`: public PHP templates, flat customer/seller/admin pages, shared components, Tailwind, and page-specific vanilla JavaScript. The frontend renders its navigation from the Laravel session; page scripts call the versioned API with session cookies and a CSRF token for writes.
+- `frontend/`: the public landing page is the only planned v1.0 web product surface. Existing PHP/Tailwind customer, store and admin pages are retained temporarily as migration and regression references; retire their public routes only after native parity and secure account recovery are verified.
 - The Laravel HTTP entry point is `backend/public/index.php`. Do not expose the repository, `backend/`, the database, or the templates as web roots.
 
-- `mobile/`: Expo/React Native customer and store app foundation. It consumes the Laravel API; no duplicated order or payment rules. See `mobile/README.md` for current scope and integration requirements.
+- `mobile/`: one Expo/React Native app for customers, stores and administrators, with role-specific workspaces. It consumes the Laravel API; no duplicated order, authorization or payment rules. See `mobile/README.md` for current scope and integration requirements.
+
+## v1.0 release direction
+
+All operational roles are mobile-only at release. The website introduces Tabo and links to application distribution. Laravel/MySQL remains independent of presentation so future web and other form-factor clients can reuse the same versioned API. This is a target architecture, not a statement that native role parity or the landing-only transition is complete.
 
 ## Start locally
 
