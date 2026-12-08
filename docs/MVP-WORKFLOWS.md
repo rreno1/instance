@@ -36,3 +36,7 @@ Configure a real transactional email transport before enabling live registration
 - The buyer transfers in their own wallet app, then reports the transaction reference. An unread system notification appears in the selling store's Messages inbox; reported transfers also surface at the top of Seller Orders. Reporting never marks an order paid.
 - The seller checks the exact amount and reference in their own wallet before confirming. Otherwise the seller can mark the transfer not found and the buyer can correct and resubmit the reference without paying again. A confirmed reference cannot be used for another order at the same store.
 - Wallet orders cannot move to preparation until the selling store confirms payment. Tabo does not initiate payments, hold money, or issue refunds. Cash orders do not use the QR payment workflow.
+
+## v1.0 operational scope lock
+
+Keep the existing customer, store and admin roles and workflows above. The release direction is mobile-first customer/store experiences, a public landing page and browser-based administration. Do not introduce new services, dispatch, payment processing or additional operational roles. Prioritize existing workflow correctness, authorization, safe retries, actionable orders before history, performance, accessible touch targets and fewer interactions. This direction is not a claim that native apps are already implemented.

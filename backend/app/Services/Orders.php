@@ -92,17 +92,22 @@ final class Orders
         } else {
             $query->where('buyer_id', $user);
         }
+        // Keep outstanding obligations ahead of history. Oldest active orders
+        // come first so a stream of new orders cannot starve earlier work.
+        $active = ['placed', 'accepted', 'preparing', 'ready_for_pickup', 'out_for_delivery'];
+        $orders = collect();
+        $outstanding = (clone $query)->whereIn('status', $active);
         if ($seller) {
-            // Fetch pending wallet reports first without sorting the whole shop history.
-            $reported = (clone $query)->where('wallet_payment_status', 'reported')->latest('id')->limit(100)->get();
-            $remaining = 100 - $reported->count();
-            $orders = $remaining === 0 ? $reported : $reported->concat(
-                $query->where(fn ($other) => $other->whereNull('wallet_payment_status')
-                    ->orWhere('wallet_payment_status', '<>', 'reported'))
-                    ->latest('id')->limit($remaining)->get(),
-            );
-        } else {
-            $orders = $query->latest('id')->limit(100)->get();
+            $orders = (clone $outstanding)->where('wallet_payment_status', 'reported')->orderBy('id')->limit(100)->get();
+            $outstanding->where(fn ($other) => $other->whereNull('wallet_payment_status')
+                ->orWhere('wallet_payment_status', '<>', 'reported'));
+        }
+        if ($orders->count() < 100) {
+            $orders = $orders->concat($outstanding->orderBy('id')->limit(100 - $orders->count())->get());
+        }
+        if ($orders->count() < 100) {
+            $orders = $orders->concat((clone $query)->whereNotIn('status', $active)
+                ->latest('id')->limit(100 - $orders->count())->get());
         }
         if ($orders->isEmpty()) {
             return [];

@@ -13,6 +13,35 @@ final class CommerceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_outstanding_orders_are_not_hidden_by_newer_completed_history(): void
+    {
+        $seller = User::factory()->create();
+        $seller->forceFill(['role' => 'store'])->save();
+        $buyer = User::factory()->create();
+        CustomerProfile::create(['customer_id' => $buyer->id, 'name' => 'Buyer', 'phone' => '09123456789', 'payment_preference' => 'cash']);
+        $shop = DB::table('shops')->insertGetId([
+            'owner_id' => $seller->id, 'name' => 'Example Kitchen', 'status' => 'approved',
+            'offers_pickup' => true, 'onboarded_at' => now(), 'is_open' => true,
+        ]);
+        $base = [
+            'buyer_id' => $buyer->id, 'shop_id' => $shop, 'shop_name' => 'Example Kitchen',
+            'request_hash' => str_repeat('0', 64), 'method' => 'pickup', 'phone' => '09123456789',
+            'subtotal_cents' => 100, 'delivery_fee_cents' => 0, 'total_cents' => 100,
+            'payment_preference' => 'cash',
+        ];
+        $active = DB::table('orders')->insertGetId($base + ['request_id' => (string) Str::uuid(), 'status' => 'placed']);
+        $history = [];
+        for ($i = 0; $i < 105; $i++) {
+            $history[] = $base + ['request_id' => (string) Str::uuid(), 'status' => 'completed'];
+        }
+        DB::table('orders')->insert($history);
+
+        $this->actingAs($buyer)->getJson('/api/v1/orders')->assertOk()
+            ->assertJsonCount(100, 'orders')->assertJsonPath('orders.0.id', $active);
+        $this->actingAs($seller)->getJson('/api/v1/seller/orders')->assertOk()
+            ->assertJsonCount(100, 'orders')->assertJsonPath('orders.0.id', $active);
+    }
+
     public function test_active_store_orders_use_server_prices_and_preference_and_can_be_retried(): void
     {
         $seller = User::factory()->create();

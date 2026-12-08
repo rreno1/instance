@@ -11,6 +11,7 @@ require __DIR__ . '/layout.php';
 const orders = document.querySelector('#orders');
 const sellerMode = <?= $seller ? 'true' : 'false' ?>;
 const endpoint = sellerMode ? '/api/v1/seller/orders' : '/api/v1/orders';
+const actionLabels = {accepted:'Accept order', rejected:'Reject order', preparing:'Start preparing', ready_for_pickup:'Ready for pickup', out_for_delivery:'Out for delivery', completed:'Complete order'};
 function paymentBlock(order) {
   const state = order.wallet_payment_status;
   if (!state) return order.payment_preference === 'e_wallet'
@@ -76,8 +77,7 @@ async function loadOrders() {
         <p class="message" role="status" hidden></p></form>` : ''}
       <p class="row"><span>Total</span><strong class="price">${money(order.total_cents)}</strong></p>
       ${sellerMode && order.next_statuses?.length ? `<form class="row" data-order="${safe(order.id)}">
-        <label>Next status <select name="status">${order.next_statuses.map((status) => `<option value="${safe(status)}">${safe(statusText(status))}</option>`).join('')}</select></label>
-        <button type="submit" class="button">Update status</button>
+        ${order.next_statuses.map((status) => `<button type="submit" name="status" value="${safe(status)}" class="button${status === 'rejected' ? ' secondary' : ''}">${safe(actionLabels[status] || statusText(status))}</button>`).join('')}
         <p class="message" role="status" hidden></p></form>` : ''}
     </article>`).join('') : '<div class="panel stack"><strong>No orders yet</strong><p class="muted">When an order is placed, it will appear here.</p>' + (sellerMode ? '' : '<div><a class="button secondary" href="/">Browse the market</a></div>') + '</div>';
     if (location.hash.startsWith('#order-')) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'nearest' });
@@ -89,10 +89,12 @@ orders.addEventListener('submit', async (event) => {
   const form = event.target;
   if (!sellerMode || !form.matches('form[data-order]')) return;
   event.preventDefault();
-  const button = form.querySelector('button');
-  if (button.disabled) return;
+  const status = event.submitter?.value;
+  const buttons = [...form.querySelectorAll('button')];
+  if (!Object.hasOwn(actionLabels, status) || buttons.some(button => button.disabled)) return;
+  if (status === 'rejected' && !window.confirm('Reject this order?')) return;
   const message = form.querySelector('[role=status]');
-  button.disabled = true;
+  buttons.forEach(button => { button.disabled = true; });
   message.hidden = true;
   try {
     const tokenResponse = await fetch('/api/v1/csrf-token', { headers: { Accept: 'application/json' } });
@@ -100,7 +102,7 @@ orders.addEventListener('submit', async (event) => {
     const { token } = await tokenResponse.json();
     const response = await fetch(endpoint + '/' + encodeURIComponent(form.dataset.order) + '/status', {
       method: 'PATCH', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
-      body: JSON.stringify({ status: form.elements.status.value }),
+      body: JSON.stringify({ status }),
     });
     if (!response.ok) throw new Error();
     await loadOrders();
@@ -108,7 +110,7 @@ orders.addEventListener('submit', async (event) => {
     message.textContent = 'Could not update the order. Reload to check its status before trying again.';
     message.hidden = false;
   } finally {
-    button.disabled = false;
+    buttons.forEach(button => { button.disabled = false; });
   }
 });
 orders.addEventListener('submit', async (event) => {
