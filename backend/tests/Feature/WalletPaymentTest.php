@@ -71,6 +71,7 @@ final class WalletPaymentTest extends TestCase
         $this->actingAs($unrelatedStore)->patchJson($decision, ['confirmed' => true, 'version' => 1])->assertNotFound();
         $this->actingAs($seller)->getJson('/api/v1/messages')->assertJsonPath('threads.0.unread_count', 1);
         $this->patchJson($decision, ['confirmed' => false, 'version' => 1])->assertNoContent();
+        $this->patchJson($decision, ['confirmed' => false, 'version' => 1])->assertNoContent();
         $this->assertDatabaseHas('orders', ['id' => $order, 'wallet_payment_status' => 'not_found', 'wallet_reference' => null]);
         $this->actingAs($buyer)->postJson($pay, ['reference' => 'ABC123'])->assertNoContent();
         $this->actingAs($seller)->patchJson($decision, ['confirmed' => true, 'version' => 1])->assertConflict();

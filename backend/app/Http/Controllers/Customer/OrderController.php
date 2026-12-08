@@ -29,6 +29,7 @@ final class OrderController
             'delivery_address' => ['exclude_unless:method,delivery', 'required', 'string', 'min:8', 'max:500'],
             'note' => ['nullable', 'string', 'max:500'],
             'request_id' => ['required', 'uuid'],
+            'expected_total_cents' => ['sometimes', 'required', 'integer', 'min:1', 'max:62501000000'],
         ]);
         if (strlen(preg_replace('/\D/', '', $input['phone'])) < 7) {
             throw ValidationException::withMessages(['phone' => 'Enter a contact phone number with at least seven digits.']);

@@ -63,6 +63,12 @@ final class Orders
                 throw ValidationException::withMessages(['payment_method' => 'This store takes cash only.']);
             }
             $fee = $delivery ? $shop->delivery_fee_cents : 0;
+            // The reviewed amount must match the authoritative locked catalog.
+            if (isset($input['expected_total_cents']) && (int) $input['expected_total_cents'] !== $subtotal + $fee) {
+                throw ValidationException::withMessages([
+                    'expected_total_cents' => 'The order total changed. Review the updated cart before ordering.',
+                ]);
+            }
             $id = DB::table('orders')->insertGetId([
                 'buyer_id' => $buyer, 'shop_id' => $shop->id, 'shop_name' => $shop->name,
                 'request_id' => $input['request_id'], 'request_hash' => $hash,
@@ -145,6 +151,9 @@ final class Orders
             abort_unless($shop && $shop->status === 'approved' && $shop->onboarded_at, 403);
             $order = DB::table('orders')->where('shop_id', $shop->id)->where('id', $id)->lockForUpdate()->first();
             abort_unless($order, 404);
+            if ($order->status === $status) {
+                return $this->receipt($order);
+            }
             abort_unless(in_array($status, $this->next($order), true), 409, 'This order cannot move to that status.');
             DB::table('orders')->where('id', $id)->update(['status' => $status, 'updated_at' => now()]);
             $order->status = $status;

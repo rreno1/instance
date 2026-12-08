@@ -43,6 +43,23 @@
 let pending = false;
 let lastRequest = null;
 let reviewPayload = null;
+const retryStorageKey = () => 'tabo.checkout-retry.v1.' + sessionUser.id;
+async function requestFor(payload) {
+  const { expected_total_cents, ...identity } = payload;
+  const canonical = JSON.stringify({...identity, items: [...identity.items].sort((a,b) => Number(a.id) - Number(b.id))});
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+  const key = [...new Uint8Array(hash)].map(byte => byte.toString(16).padStart(2,'0')).join('');
+  if (lastRequest?.key === key) return lastRequest;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(retryStorageKey()));
+    if (saved?.key === key && typeof saved.id === 'string' && /^[0-9a-f-]{36}$/i.test(saved.id)) {
+      return lastRequest = saved;
+    }
+  } catch {}
+  lastRequest = {key, id: crypto.randomUUID()};
+  try { sessionStorage.setItem(retryStorageKey(), JSON.stringify(lastRequest)); } catch {}
+  return lastRequest;
+}
 let paymentPreference = 'cash';
 let paymentSelected = false;
 const form = document.querySelector('#checkout');
@@ -95,7 +112,7 @@ function renderCart() {
     <p class="row"><span>Subtotal</span><span>${money(subtotal)}</span></p>
     ${delivery ? `<p class="row"><span>Store delivery</span><span>${money(fee)}</span></p>` : ''}
     <p class="row total-row"><span>Estimated total</span><strong class="price">${money(subtotal + fee)}</strong></p>`;
-  placeButton.disabled = pending || !shop || !methodField.value;
+  placeButton.disabled = pending || !cartReady || !shop || !methodField.value;
   placeButton.textContent = 'Review order';
 }
 sessionReady.then(async () => {
@@ -130,9 +147,9 @@ methodField.addEventListener('change', renderCart);
 payMethod.addEventListener('change', () => { paymentSelected = true; renderCart(); });
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (pending || !cart.size || !chosenShop()) return;
+  if (pending || !cartReady || !cart.size || !chosenShop()) return;
   await sessionReady;
-  if (pending || !cart.size || !chosenShop()) return;
+  if (pending || !cartReady || !cart.size || !chosenShop()) return;
   if (!sessionLoaded) { notify('Could not check your sign-in. Please reload and try again.'); return; }
   if (!signedIn) { notify('Sign in to place your order.'); document.querySelector('#sign-in').focus(); return; }
   if (sessionUser?.email_verified === false) { notify('Sign out, then sign in to finish verifying your email before ordering.'); document.querySelector('#sign-out').focus(); return; }
@@ -145,7 +162,8 @@ form.addEventListener('submit', async (event) => {
   };
   const subtotal = cartSubtotal();
   const fee = payload.method === 'delivery' ? Number(chosenShop()?.delivery_fee_cents || 0) : 0;
-  reviewPayload = payload;
+  reviewPayload = {...payload, expected_total_cents: subtotal + fee};
+  confirmOrder.disabled = false;
   document.querySelector('#review-details').innerHTML = `<p><strong>${safe(chosenShop()?.name)}</strong></p>
     <ul class="list">${[...cart.values()].map((line) => `<li class="row"><span>${line.quantity} × ${safe(line.name)}</span><span>${money(line.price * line.quantity)}</span></li>`).join('')}</ul>
     <p class="row"><span>Fulfillment</span><strong>${payload.method === 'delivery' ? 'Store delivery' : 'Pickup'}</strong></p>
@@ -166,8 +184,6 @@ review.addEventListener('close', () => { reviewPayload = null; placeButton.focus
 confirmOrder.addEventListener('click', async () => {
   if (!reviewPayload || pending) return;
   const payload = reviewPayload;
-  const key = JSON.stringify(payload);
-  if (lastRequest?.key !== key) lastRequest = { key, id: crypto.randomUUID() };
   pending = true;
   confirmOrder.disabled = true;
   confirmOrder.textContent = 'Placing order…';
@@ -176,15 +192,21 @@ confirmOrder.addEventListener('click', async () => {
   form.querySelectorAll('input, select, textarea').forEach((field) => { field.disabled = true; });
   renderCart();
   try {
+    const request = await requestFor(payload);
     const tokenResponse = await fetch('/api/v1/csrf-token', { headers: { Accept: 'application/json' } });
     if (!tokenResponse.ok) throw new Error('Could not start checkout. Please try again.');
     const { token } = await tokenResponse.json();
     const response = await fetch('/api/v1/orders', {
       method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
-      body: JSON.stringify({ ...payload, request_id: lastRequest.id }),
+      body: JSON.stringify({ ...payload, request_id: request.id }),
     });
     if (!response.ok) {
       const details = await response.json().catch(() => ({}));
+      if (response.status === 422 && details.errors?.expected_total_cents) {
+        reviewPayload = null;
+        await refreshCart();
+        throw new Error('The total changed. Close this review and check the updated cart before ordering.');
+      }
       throw new Error([422,409].includes(response.status) ? Object.values(details.errors || {}).flat()[0] || details.message || 'Check your order details and try again.' : 'The order could not be confirmed. Try again without changing the details.');
     }
     const result = await response.json();
@@ -193,6 +215,7 @@ confirmOrder.addEventListener('click', async () => {
     shopId = null;
     cartShop = null;
     lastRequest = null;
+    try { sessionStorage.removeItem(retryStorageKey()); } catch {}
     saveCart();
     form.reset();
     window.location.assign('/orders#order-' + encodeURIComponent(result.id));
@@ -201,7 +224,7 @@ confirmOrder.addEventListener('click', async () => {
     reviewMessage.hidden = false;
   } finally {
     pending = false;
-    confirmOrder.disabled = false;
+    confirmOrder.disabled = reviewPayload === null;
     confirmOrder.textContent = 'Place order';
     form.querySelectorAll('input, select, textarea').forEach((field) => { field.disabled = false; });
     renderCart();
@@ -209,7 +232,7 @@ confirmOrder.addEventListener('click', async () => {
 });
 function refreshCart() {
   cartView.setAttribute('aria-busy', 'true');
-  loadCartCatalog().then(() => {
+  return loadCartCatalog().then(() => {
   renderCart();
   cartView.setAttribute('aria-busy', 'false');
 }).catch(() => {

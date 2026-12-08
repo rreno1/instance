@@ -64,6 +64,10 @@ final class CommerceTest extends TestCase
         $request = ['shop_id' => $shop, 'method' => 'delivery', 'items' => [['id' => $item, 'quantity' => 2]],
             'phone' => '09123456789', 'delivery_address' => '1 Example Street', 'note' => 'At the gate',
             'request_id' => (string) Str::uuid()];
+        $this->actingAs($buyer)->postJson('/api/v1/orders', $request + ['expected_total_cents' => 30000])
+            ->assertUnprocessable()->assertJsonValidationErrors('expected_total_cents');
+        $this->assertDatabaseCount('orders', 0);
+        $request['expected_total_cents'] = 31000;
         $order = $this->actingAs($buyer)->postJson('/api/v1/orders', $request)
             ->assertCreated()->assertJsonPath('total_cents', 31000)->json('id');
         $this->postJson('/api/v1/orders', $request)->assertOk()->assertJsonPath('id', $order);
@@ -76,6 +80,8 @@ final class CommerceTest extends TestCase
             ->assertJsonPath('orders.0.phone', '09123456789')
             ->assertJsonPath('orders.0.next_statuses', ['accepted', 'rejected']);
         foreach (['accepted', 'preparing', 'out_for_delivery', 'completed'] as $status) {
+            $this->patchJson("/api/v1/seller/orders/{$order}/status", ['status' => $status])
+                ->assertOk()->assertJsonPath('status', $status);
             $this->patchJson("/api/v1/seller/orders/{$order}/status", ['status' => $status])
                 ->assertOk()->assertJsonPath('status', $status);
         }

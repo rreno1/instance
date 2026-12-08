@@ -43,7 +43,8 @@ final class WalletPayments
             abort_unless($shop?->status === 'approved' && $shop->onboarded_at, 403);
             $order = DB::table('orders')->where(['id' => $id, 'shop_id' => $shop->id])->lockForUpdate()->first();
             abort_unless($order, 404);
-            if ($confirmed && $order->wallet_payment_status === 'paid' && (int) $order->wallet_report_version === $version) {
+            if ($order->wallet_payment_status === ($confirmed ? 'paid' : 'not_found')
+                && (int) $order->wallet_report_version === $version) {
                 return;
             }
             abort_unless($order->status === 'accepted' && $order->wallet_payment_status === 'reported'

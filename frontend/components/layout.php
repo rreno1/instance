@@ -46,9 +46,8 @@ $nonceAttr = isset($taboNonce) ? ' nonce="' . htmlspecialchars($taboNonce, ENT_Q
 const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => (
   {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]
 ));
-const money = (cents) => new Intl.NumberFormat('en-PH', {
-  style: 'currency', currency: 'PHP',
-}).format(Number(cents) / 100);
+const pesoFormatter = new Intl.NumberFormat('en-PH', {style: 'currency', currency: 'PHP'});
+const money = (cents) => pesoFormatter.format(Number(cents) / 100);
 const statusText = (status) => String(status ?? '').replaceAll('_', ' ');
 let signedIn = false;
 let sessionLoaded = false;
