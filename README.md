@@ -8,6 +8,8 @@ Local food ordering for pickup or delivery by the shop. Tabo does not collect pa
 - `frontend/`: public PHP templates, flat customer/seller/admin pages, shared components, Tailwind, and page-specific vanilla JavaScript. The frontend renders its navigation from the Laravel session; page scripts call the versioned API with session cookies and a CSRF token for writes.
 - The Laravel HTTP entry point is `backend/public/index.php`. Do not expose the repository, `backend/`, the database, or the templates as web roots.
 
+- `mobile/`: Expo/React Native customer and store app foundation. It consumes the Laravel API; no duplicated order or payment rules. See `mobile/README.md` for current scope and integration requirements.
+
 ## Start locally
 
 Requirements: PHP 8.4 with GD and the appropriate database driver and Composer 2. Use Node.js 22 or later only when rebuilding the CSS.

@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Tabo",
+    "slug": "tabo",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "online.ritzreno.tabo"
+    },
+    "ios": {
+      "bundleIdentifier": "online.ritzreno.tabo",
+      "supportsTablet": true
+    }
+  }
+}
