@@ -19,3 +19,9 @@ Use Node 22 and the Expo SDK 55-compatible dependency set. Install dependencies,
 - Implement the existing admin dashboard, user listing, invitation and application review, private document access and audit log as native screens. Use server-authorized access, secure credential storage and explicit confirmation for consequential actions; do not persist private documents in shared device storage or logs.
 - Do not remove existing web screens until all three mobile workspaces and secure email/invitation/recovery handoffs pass end-to-end tests. The intended final web product scope is landing only. Technical API and account-link endpoints may remain as needed.
 - Dependencies, typecheck, native build and device smoke tests are not yet verified.
+
+## Source structure
+
+- `src/core/api/`: shared HTTPS endpoint configuration.
+- `src/core/theme/` and `src/core/format/`: common design tokens and formatting.
+- `src/features/catalog/`: catalog types, API adapter, state hook and native screen. Future customer, store, admin and authentication modules follow the same separation without duplicating Laravel rules.
