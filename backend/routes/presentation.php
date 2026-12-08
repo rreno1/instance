@@ -6,7 +6,7 @@ use App\Services\AccountSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-$frontend = base_path('../frontend');
+$frontend = resource_path('legacy-web');
 $customer = ['auth', 'verified:login', EnsureCustomerOnboarded::class];
 $store = ['auth', 'verified:login', EnsureStoreWorkspace::class];
 $admin = ['auth', 'verified:login', 'can:review-tabo-shops'];

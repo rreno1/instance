@@ -50,3 +50,11 @@ test('checkout lives on the cart page rather than in the storefront summary', fu
         ->assertSee('id="order-review"', false)
         ->assertSee('href="/auth/login?next=cart"', false);
 });
+
+test('landing preview is public and separate from operational screens', function () {
+    $page = $this->get('/landing');
+    $page->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+    expect($page->headers->get('Content-Security-Policy'))->toContain("default-src 'none'");
+    expect($page->baseResponse->getFile()->getContent())->toContain('id="headline"')->not->toContain('id="checkout"');
+    $this->get('/landing-assets/landing.css')->assertOk()->assertHeader('Content-Type', 'text/css; charset=UTF-8');
+});

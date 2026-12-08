@@ -1,5 +1,5 @@
-/frontend/node_modules/
-/frontend/.npm/
+/backend/resources/legacy-web/node_modules/
+/backend/resources/legacy-web/.npm/
 /.idea/
 
 /mobile/node_modules/

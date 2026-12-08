@@ -5,7 +5,8 @@ Local food ordering for pickup or delivery by the shop. Tabo does not collect pa
 ## Layout
 
 - `backend/`: Laravel 13 API. Controllers are grouped under `Auth`, `PublicCatalog`, `Customer`, `Seller`, and `Admin`; its models, migrations, and order service own pricing, fulfillment, and status rules. MySQL is the production target; SQLite is available for isolated development and tests.
-- `frontend/`: the public landing page is the only planned v1.0 web product surface. Existing PHP/Tailwind customer, store and admin pages are retained temporarily as migration and regression references; retire their public routes only after native parity and secure account recovery are verified.
+- `frontend/`: dependency-free static landing page, served at `/landing` during the native migration.
+- `backend/resources/legacy-web/`: temporary PHP/Tailwind operational templates and their original build configuration. Existing browser URLs remain unchanged for parity tests and secure account handoffs. Retire these templates only after all native roles work.
 - The Laravel HTTP entry point is `backend/public/index.php`. Do not expose the repository, `backend/`, the database, or the templates as web roots.
 
 - `mobile/`: one Expo/React Native app for customers, stores and administrators, with role-specific workspaces. It consumes the Laravel API; no duplicated order, authorization or payment rules. See `mobile/README.md` for current scope and integration requirements.
@@ -16,7 +17,7 @@ All operational roles are mobile-only at release. The website introduces Tabo an
 
 ## Start locally
 
-Requirements: PHP 8.4 with GD and the appropriate database driver and Composer 2. Use Node.js 22 or later only when rebuilding the CSS.
+Requirements: PHP 8.4 with GD and the appropriate database driver and Composer 2. Use Node.js 22 or later for mobile development or rebuilding the legacy CSS.
 
 ```sh
 cd backend
@@ -28,7 +29,7 @@ php artisan migrate
 php artisan serve
 ```
 
-The Tailwind artifact is checked in so the server needs no npm process. To refresh it, run `npm ci && npm run build` in `frontend/`.
+The Tailwind artifact is checked in so the server needs no npm process. To refresh it, run `npm ci && npm run build` in `backend/resources/legacy-web/`. The landing page needs no build step.
 
 Copy a new environment file only for a fresh install. Use `php artisan test` in `backend/`; the tests use synthetic records and fake notifications.
 
