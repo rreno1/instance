@@ -23,23 +23,14 @@ async function request(path, options = {}) {
   const data = await response.text();
   return {elapsed:performance.now()-begin,status:response.status,bytes:Buffer.byteLength(data),data,headers:response.headers};
 }
-function absorb(jar, res) {
-  for(const raw of res.headers.getSetCookie()){
-    const part=raw.split(';',1)[0], sep=part.indexOf('=');
-    if(sep>0)jar.set(part.slice(0,sep),part.slice(sep+1));
-  }
-}
 async function login(id, role) {
   const mail = `fixture-${String(id).padStart(6,'0')}@example.test`;
-  const jar = new Map();
-  const cookie = () => [...jar].map(([k,v])=>k+'='+v).join('; ');
-  let r = await request('/api/v1/csrf-token');
-  assert.equal(r.status,200);absorb(jar,r);
-  r = await request('/api/v1/auth/login',{body:{email:mail,password},headers:{cookie:cookie(),'x-csrf-token':JSON.parse(r.data).token}});
-  assert.equal(r.status,200);assert.equal(JSON.parse(r.data).user.role,role);absorb(jar,r);
-  r = await request('/api/v1/csrf-token',{headers:{cookie:cookie()}});
-  assert.equal(r.status,200);absorb(jar,r);
-  return {cookie:cookie(),'x-csrf-token':JSON.parse(r.data).token};
+  const r = await request('/api/v1/auth/login',{body:{email:mail,password}});
+  assert.equal(r.status,200);
+  const data = JSON.parse(r.data);
+  assert.equal(data.user.role,role);
+  assert(/^[0-9a-f]{64}$/.test(data.token));
+  return {authorization:'Bearer '+data.token};
 }
 const actor = {};
 actor.admin = await login(1,'admin');

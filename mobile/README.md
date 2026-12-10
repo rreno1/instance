@@ -12,12 +12,12 @@ Use Node 22 and the Expo SDK 55-compatible dependency set. Install dependencies,
 
 ## Integration boundaries
 
-- Do not replicate the web session cookie or bypass CSRF. Design and test native authentication with revocable credentials stored in OS secure storage; enforce the existing verified-email and onboarding requirements server-side.
+- Use the bearer token returned by Laravel login, store it in OS secure storage, and implement logout and expiry handling; enforce the existing verified-email and onboarding requirements server-side.
 - Reuse the current versioned catalog, orders, shop, wallet, messages, reviews and admin endpoints. Introduce only the transport/authentication changes required for native access.
 - Preserve single-store cart, pickup/store delivery, cash and manual QR verification, existing order status rules, store applications and admin review. No new operational features.
 - Use a bottom contextual search/checkout control, large navigation items and direct next actions. Keep confirmation for money movement and irreversible decisions.
 - Implement the existing admin dashboard, user listing, invitation and application review, private document access and audit log as native screens. Use server-authorized access, secure credential storage and explicit confirmation for consequential actions; do not persist private documents in shared device storage or logs.
-- Do not remove existing web screens until all three mobile workspaces and secure email/invitation/recovery handoffs pass end-to-end tests. The intended final web product scope is landing only. Technical API and account-link endpoints may remain as needed.
+- The operational web screens have been removed from source. The public landing page and technical account-link endpoints remain. Do not deploy or release until all three native workspaces and secure email/invitation/recovery handoffs pass end-to-end tests.
 - Dependencies, typecheck, native build and device smoke tests are not yet verified.
 
 ## Source structure

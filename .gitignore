@@ -1,7 +1,4 @@
-/backend/resources/legacy-web/node_modules/
-/backend/resources/legacy-web/.npm/
 /.idea/
-
 /mobile/node_modules/
 /mobile/.expo/
 /mobile/dist/

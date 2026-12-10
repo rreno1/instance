@@ -16,11 +16,7 @@ final class EnsureStoreWorkspace
         $shop = Shop::query()->where('owner_id', $user->id)->first();
 
         if (! $shop || $shop->status !== 'approved' || ! $shop->onboarded_at) {
-            if ($request->is('api/*')) {
-                return response()->json(['message' => 'This store must be approved and onboarded before using the workspace.'], 403);
-            }
-
-            return redirect()->route('store.application');
+            return response()->json(['message' => 'This store must be approved and onboarded before using the workspace.'], 403);
         }
 
         return $next($request);

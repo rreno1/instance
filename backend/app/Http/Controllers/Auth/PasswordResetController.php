@@ -50,6 +50,7 @@ final class PasswordResetController
             return Password::reset($input, function (User $user, string $password): void {
                 $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
                 DB::table('sessions')->where('user_id', $user->id)->delete();
+                DB::table('api_tokens')->where('user_id', $user->id)->delete();
                 DB::table('email_verification_codes')->where('user_id', $user->id)->delete();
                 DB::afterCommit(fn () => event(new PasswordReset($user)));
             });
@@ -59,9 +60,7 @@ final class PasswordResetController
             throw ValidationException::withMessages(['token' => 'This password reset link is invalid or expired.']);
         }
 
-        Auth::logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        Auth::guard()->forgetUser();
 
         return response()->json(['message' => 'Password updated. Sign in again.'])->header('Cache-Control', 'no-store');
     }

@@ -15,11 +15,7 @@ final class EnsureCustomerOnboarded
         abort_unless($user && ! $user->is_admin && ($user->role ?? 'customer') === 'customer', 403, 'Use a customer account.');
 
         if (! CustomerProfile::query()->where('customer_id', $user->id)->exists()) {
-            if ($request->expectsJson() || $request->is('api/*')) {
-                return response()->json(['message' => 'Complete customer onboarding before using this feature.'], 403);
-            }
-
-            return redirect()->route('customer.onboarding');
+            return response()->json(['message' => 'Complete customer onboarding before using this feature.'], 403);
         }
 
         return $next($request);

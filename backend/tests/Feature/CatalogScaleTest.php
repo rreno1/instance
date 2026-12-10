@@ -112,11 +112,3 @@ test('seller work queue keeps older wallet reports visible without returning unb
         ->assertJsonPath('orders.99.id', 8);
 });
 
-test('static market assets do not create a session and support conditional caching', function () {
-    $response = $this->get('/assets/tabo.css')->assertOk();
-    expect($response->headers->has('Set-Cookie'))->toBeFalse();
-    expect($response->headers->get('Cache-Control'))->toContain('public');
-    $tag = $response->headers->get('ETag');
-    expect($tag)->not->toBeNull();
-    $this->get('/assets/tabo.css', ['If-None-Match' => $tag])->assertStatus(304);
-});

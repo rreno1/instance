@@ -26,7 +26,7 @@ final class StoreApplicationLifecycleTest extends TestCase
         $token = $this->token($admin, 'store@example.test');
         $this->assertDatabaseHas('store_invitations', ['token_digest' => hash('sha256', $token)]);
         Notification::assertNothingSent();
-        Auth::guard()->logout();
+        Auth::guard()->forgetUser();
 
         $this->postJson('/api/v1/store-registration', $this->form($token, 'different@example.test'))
             ->assertUnprocessable()->assertJsonValidationErrors('token');
@@ -42,7 +42,7 @@ final class StoreApplicationLifecycleTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('token');
 
         $expired = $this->token($admin, 'expired@example.test');
-        Auth::guard()->logout();
+        Auth::guard()->forgetUser();
         $this->travel(4)->days();
         $this->postJson('/api/v1/store-registration', $this->form($expired, 'expired@example.test'))
             ->assertUnprocessable()->assertJsonValidationErrors('token');
@@ -55,7 +55,7 @@ final class StoreApplicationLifecycleTest extends TestCase
         Storage::fake('local');
         $admin = $this->admin();
         $token = $this->token($admin, 'owner@example.test');
-        Auth::guard()->logout();
+        Auth::guard()->forgetUser();
         $this->postJson('/api/v1/store-registration', $this->form($token, 'owner@example.test'))->assertCreated();
         $owner = User::query()->where('email', 'owner@example.test')->firstOrFail();
         $shop = DB::table('shops')->where('owner_id', $owner->id)->first();

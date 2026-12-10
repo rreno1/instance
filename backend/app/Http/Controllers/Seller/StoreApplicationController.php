@@ -17,6 +17,7 @@ final class StoreApplicationController
 {
     public function register(Request $request, StoreApplications $stores, EmailVerificationCodes $codes): JsonResponse
     {
+        abort_if($request->user(), 403, 'Sign out before registering a store.');
         abort_unless(AccountSettings::mailReady(), 503, 'Email delivery is not available yet.');
         AccountSettings::normalizeEmail($request);
         $input = $request->validate([

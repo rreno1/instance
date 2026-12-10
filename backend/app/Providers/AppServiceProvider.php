@@ -6,6 +6,8 @@ use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -26,6 +28,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Auth::viaRequest('tabo-token', function (Request $request): ?User {
+            $token = $request->bearerToken();
+            if (! is_string($token) || ! preg_match('/\A[0-9a-f]{64}\z/', $token)) {
+                return null;
+            }
+
+            $userId = DB::table('api_tokens')->where('token_hash', hash('sha256', $token))
+                ->where('expires_at', '>', now())->value('user_id');
+
+            return $userId ? User::query()->find($userId) : null;
+        });
+
         Gate::define('review-tabo-shops', fn (User $user): bool => $user->is_admin && $user->hasVerifiedEmail());
 
         RateLimiter::for('tabo-login', function (Request $request): array {

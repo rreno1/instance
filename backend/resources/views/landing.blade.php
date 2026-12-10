@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#16513b">
 <meta name="description" content="Discover local food and order directly from local stores with Tabo.">
 <title>Tabo — Local food, made simple</title>
-<link rel="stylesheet" href="/landing-assets/landing.css">
+<link rel="stylesheet" href="/landing.css">
 </head>
 <body>
 <main>
@@ -15,7 +15,11 @@
     <p class="eyebrow">LOCAL FOOD · SIMPLE ORDERING</p>
     <h1 id="headline">Your local favorites.<br>Closer than ever.</h1>
     <p class="intro">Discover local stores, order your favorites and choose pickup or delivery by the store.</p>
+    @if ($handoff)
+    <p class="release" role="status">This {{ $handoff === 'reset' ? 'password recovery' : 'store invitation' }} link is for the Tabo mobile app. Keep the complete link private. Open it in the app once that account flow is available.</p>
+    @else
     <p class="release" role="status">The mobile application is in development. Download links will be available when released.</p>
+    @endif
   </section>
   <section class="details" aria-labelledby="how">
     <h2 id="how">Local ordering, made simple.</h2>

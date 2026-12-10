@@ -1,4 +1,6 @@
 # Order inbox performance
+
+Historical results predate the mobile-only refactor. Reproduce historical comparisons using the matching historical repository revisions; the current benchmark client uses bearer tokens.
 The inbox uses an indexed, exclusive cursor and shows at most 30 conversations per page. It limits participant orders before retrieving message metadata or computing unread counts. Opening a conversation still loads up to 50 messages at a time. New messages can move a conversation to the newest page; Refresh starts there.
 
 ## Local comparison
