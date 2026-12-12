@@ -100,7 +100,7 @@ jobs:
           path: |
             ~/.gradle/wrapper/dists
             ~/.gradle/caches/modules-2
-          key: tabo-android-gradle-${{ runner.os }}-sdk36-ndk27-${{ hashFiles('mobile/package-lock.json', 'mobile/app.json', 'mobile/eas.json') }}
+          key: tabo-android-gradle-${{ runner.os }}-sdk36-ndk27-${{ hashFiles('mobile/package-lock.json', 'mobile/app.json', 'mobile/app.config.js', 'mobile/eas.json') }}
           restore-keys: |
             tabo-android-gradle-${{ runner.os }}-sdk36-ndk27-
       - name: Configure Gradle resource limits
@@ -138,7 +138,7 @@ jobs:
           monitor=$!
           trap 'kill "$monitor" 2>/dev/null || true' EXIT
           npx --yes eas-cli build --local --platform android --profile preview --non-interactive --output "$RUNNER_TEMP/tabo-local-artifacts/Tabo.apk"
-          test -s "$RUNNER_TEMP/tabo-local-artifacts/tabo.apk"
+          test -s "$RUNNER_TEMP/tabo-local-artifacts/Tabo.apk"
       - name: Verify package, signing identity and upgrade version
         env:
           TRUSTED_SIGNER: ${{ vars.TABO_ANDROID_SIGNER_SHA256 }}
@@ -186,6 +186,10 @@ jobs:
           PY
           "$BT/zipalign" -c -P 16 -v 4 "$APK" > "$RUNNER_TEMP/tabo-alignment.txt"
           unzip -tq "$APK"
+          unzip -p "$APK" assets/index.android.bundle > "$RUNNER_TEMP/tabo-embedded.bundle"
+          grep -aFq -- "$EXPO_PUBLIC_API_ORIGIN" "$RUNNER_TEMP/tabo-embedded.bundle" || { echo "Configured API origin was not embedded."; exit 1; }
+          if grep -aFq 'tabo-verification.invalid' "$RUNNER_TEMP/tabo-embedded.bundle"; then echo 'Verification-only endpoint found in release APK'; exit 1; fi
+          rm -f "$RUNNER_TEMP/tabo-embedded.bundle"
           mkdir -p "$RUNNER_TEMP/tabo-release"
           cp "$APK" "$RUNNER_TEMP/tabo-release/Tabo.apk"
           (cd "$RUNNER_TEMP/tabo-release"; sha256sum Tabo.apk > SHA256SUMS.txt; cat SHA256SUMS.txt; wc -c Tabo.apk)
@@ -207,7 +211,7 @@ jobs:
       - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: Tabo-Android-${{ github.run_number }}
+          name: Tabo-Android-${{ github.run_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/tabo-release/
           if-no-files-found: error
           compression-level: 0

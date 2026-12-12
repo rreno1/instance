@@ -11,7 +11,8 @@ if test -f "$RUNNER_TEMP/tabo-baseline/Tabo.apk"; then
   adb uninstall "$package"
 fi
 adb install "$apk"
-adb shell dumpsys package "$package" | grep -m1 versionCode
+adb shell dumpsys package "$package" > "$RUNNER_TEMP/tabo-installed-package.txt"
+grep -m1 versionCode "$RUNNER_TEMP/tabo-installed-package.txt"
 adb logcat -c
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 12

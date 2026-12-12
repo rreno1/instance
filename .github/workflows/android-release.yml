@@ -33,7 +33,8 @@ jobs:
           sha="$(jq -r .head_sha "$RUNNER_TEMP/build.json")"
           [[ "$number" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ && "$sha" =~ ^[a-f0-9]{40}$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/attempts/$attempt/jobs" | jq -e 'any(.jobs[]; .conclusion=="success" and any(.steps[]; .name=="Verify package, signing identity and upgrade version" and .conclusion=="success") and any(.steps[]; .name=="Install and launch on Android 14" and .conclusion=="success") and any(.steps[]; .name=="Upload verified APK" and .conclusion=="success"))' >/dev/null
-          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tabo-Android-$number" --dir "$RUNNER_TEMP/tabo-release"
+          test "$sha" = "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" || { echo "Build is not from current main."; exit 1; }
+          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tabo-Android-$number-$attempt" --dir "$RUNNER_TEMP/tabo-release"
           cd "$RUNNER_TEMP/tabo-release"
           test -f Tabo.apk && test ! -L Tabo.apk
           test -f SHA256SUMS.txt && test ! -L SHA256SUMS.txt
