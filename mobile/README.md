@@ -38,3 +38,7 @@ Active store refreshes request the menu only on the Menu tab. The seller shop re
 ## Verification workflow
 
 The repository's Tabo verification workflow runs the locked Composer audit, PHP syntax, Laravel regression suite, isolated HTTP smoke test, npm audit, Expo compatibility and TypeScript checks, Android/iOS JS exports and Android debug compilation. It does not deploy, use production credentials, or publish an APK. Download the evidence artifacts from the specific workflow run; the generated npm lockfile must be reviewed and committed before repeatable release builds. An export is not an iOS native build, and the debug APK contains a deliberately invalid API origin. Real device startup, API integration, and runtime performance remain separate release gates.
+
+## Release polish
+
+The first CI export contained every icon font even though only Ionicons is used. All six screen modules now import Ionicons directly. The isolated mobile-polish workflow evaluates patched glob, minimatch, zod and blob-util dependencies without downgrading Expo or upgrading React Native major versions. It generates a candidate lock and compares actual bundle sizes, then attempts release-mode APK/AAB compilation with a deliberately non-production API origin. Candidate dependency changes are not applied to the application until compatibility, audits and native builds are reviewed. No build from this workflow is distributed.

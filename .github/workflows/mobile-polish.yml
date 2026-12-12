@@ -1,0 +1,82 @@
+name: Mobile polish candidate
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/mobile-polish.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    env:
+      CI: 'true'
+      EXPO_PUBLIC_API_ORIGIN: https://tabo-verification.invalid
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare dependency candidate (no Expo or RN major changes)
+        run: |
+          npm pkg set 'dependencies.react-native-blob-util=0.24.13' 'overrides.glob=>14.0.5 <15' 'overrides.minimatch=>11.0.7 <12' 'overrides.zod=^4.6.6'
+          npm install --no-audit --no-fund
+          npm ls glob minimatch zod react-native-blob-util --all > dependency-tree.txt
+      - name: Audit candidate dependencies
+        id: audit
+        run: npm audit --audit-level=moderate --json | tee npm-audit.json
+      - name: Expo compatibility and typecheck
+        id: types
+        if: '!cancelled() && (steps.audit.outcome == ''success'' || steps.audit.outcome == ''failure'')'
+        run: |
+          npm run check
+          npm run typecheck
+      - name: Export and compare against first measured baseline
+        id: export
+        if: '!cancelled() && steps.types.outcome == ''success'''
+        run: |
+          npx expo export --platform android --output-dir dist/android
+          npx expo export --platform ios --output-dir dist/ios
+          node - <<'JS'
+          const fs=require('fs'),p=require('path'),z=require('zlib');
+          function files(d){return fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(p.join(d,e.name)):[p.join(d,e.name)]);}
+          const baseline={android:6650184,ios:6640008},out={};
+          for(const platform of ['android','ios']){
+            const all=files('dist/'+platform),bytes=all.reduce((n,f)=>n+fs.statSync(f).size,0);
+            out[platform]={export_bytes:bytes,baseline_bytes:baseline[platform],reduction_percent:100*(1-bytes/baseline[platform]),bundles:all.filter(f=>/\.(hbc|js|bundle)$/.test(f)).map(f=>({file:f,bytes:fs.statSync(f).size,gzip_bytes:z.gzipSync(fs.readFileSync(f)).length})),font_count:all.filter(f=>/\.ttf$/.test(f)).length};
+            if(!out[platform].bundles.length)throw Error('Missing bundle '+platform);
+          }
+          fs.writeFileSync('bundle-size.json',JSON.stringify(out,null,2));console.log(JSON.stringify(out,null,2));
+          JS
+      - name: Compile release-mode Android package (not for distribution)
+        if: '!cancelled() && steps.export.outcome == ''success'''
+        run: |
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
+          find app/build/outputs -type f \( -name '*.apk' -o -name '*.aab' \) -exec stat -c '%s bytes %n' {} \; | tee ../release-size.txt
+      - name: Save candidate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-polish-candidate
+          path: |
+            mobile/package.json
+            mobile/package-lock.json
+            mobile/dependency-tree.txt
+            mobile/npm-audit.json
+            mobile/bundle-size.json
+            mobile/release-size.txt
+          if-no-files-found: warn

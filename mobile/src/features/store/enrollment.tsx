@@ -1,6 +1,6 @@
 import React,{useRef,useState} from 'react';
 import {Alert,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
-import {Ionicons} from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
 import {apiUrl} from '../../core/api/url';
 import {ApiError,request,message} from '../../core/api/request';
