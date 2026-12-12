@@ -112,3 +112,24 @@ test('seller work queue keeps older wallet reports visible without returning unb
         ->assertJsonPath('orders.99.id', 8);
 });
 
+
+test('store-first catalog paginates stores and a selected store has its own complete menu', function () {
+    $one = makeScaleShop('First Kitchen');
+    $two = makeScaleShop('Second Kitchen');
+    $closed = makeScaleShop('Closed Kitchen', ['is_open' => false]);
+    foreach (range(1, 35) as $i) {
+        DB::table('menu_items')->insert(['shop_id' => $one, 'name' => 'Rice '.$i, 'price_cents' => 9900, 'is_available' => true]);
+    }
+    foreach ([$two, $closed] as $shop) {
+        DB::table('menu_items')->insert(['shop_id' => $shop, 'name' => 'Coffee', 'price_cents' => 6500, 'is_available' => true]);
+    }
+    $this->getJson('/api/v1/catalog?view=stores')->assertOk()->assertJsonCount(2, 'shops')
+        ->assertJsonPath('shops.0.id', $one)->assertJsonPath('shops.0.items', [])
+        ->assertJsonMissingPath('shops.0.wallet_qr_path')->assertJsonPath('shops.1.id', $two);
+    $this->getJson('/api/v1/catalog?view=stores&q=coffee')->assertOk()
+        ->assertJsonCount(1, 'shops')->assertJsonPath('shops.0.id', $two);
+    $r = $this->getJson('/api/v1/catalog?shop_id='.$one)->assertOk()->assertJsonCount(30, 'shops.0.items');
+    $this->getJson('/api/v1/catalog?shop_id='.$one.'&after='.$r->json('next_after'))->assertOk()
+        ->assertJsonCount(5, 'shops.0.items')->assertJsonPath('next_after', null);
+    $this->getJson('/api/v1/catalog?shop_id='.$closed)->assertOk()->assertJsonPath('shops', []);
+});

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCatalog } from './api';
-import type { Product } from './types';
+import type { Shop } from './types';
 
-export type CatalogRow = Product & { shopName: string };
-type PageState = { rows: CatalogRow[]; cursor: number | null; loading: boolean; error: string };
+type PageState = { rows: Shop[]; cursor: number | null; loading: boolean; error: string };
 const initial: PageState = { rows: [], cursor: null, loading: true, error: '' };
 
-export function useCatalog() {
+export function useCatalog(shopId?: number) {
   const [query, setQuery] = useState('');
   const [state, setState] = useState<PageState>(initial);
   const [retryCount, setRetryCount] = useState(0);
@@ -22,11 +21,11 @@ export function useCatalog() {
     busy.current = true;
     setState(previous => ({...previous, loading: true, error: ''}));
     try {
-      const page = await getCatalog(search, after, controller.signal);
+      const page = await getCatalog(search, after, controller.signal, shopId);
       if (controller.signal.aborted || currentQuery.current !== search) return;
-      const next = page.shops.flatMap(shop => shop.items.map(item => ({...item, shopName: shop.name})));
+      const next = page.shops;
       setState(previous => ({
-        rows: after === null ? next : [...new Map([...previous.rows, ...next].map(item => [item.id, item])).values()],
+        rows: after === null ? next : mergeShops(previous.rows, next),
         cursor: page.next_after, loading: false, error: '',
       }));
     } catch (error) {
@@ -37,7 +36,7 @@ export function useCatalog() {
     } finally {
       if (request.current === controller && !controller.signal.aborted) busy.current = false;
     }
-  }, []);
+  }, [shopId]);
 
   const changeQuery = useCallback((value: string) => {
     if (currentQuery.current === value) return;
@@ -62,4 +61,13 @@ export function useCatalog() {
     if (!busy.current && state.error) void load(query, failedCursor.current);
   };
   return { query, changeQuery, ...state, loadMore, retry };
+}
+
+function mergeShops(previous: Shop[], next: Shop[]): Shop[] {
+  const merged = new Map(previous.map(shop => [shop.id, shop]));
+  for (const shop of next) {
+    const existing = merged.get(shop.id);
+    merged.set(shop.id, existing ? {...shop, items: [...new Map([...existing.items, ...shop.items].map(item => [item.id, item])).values()]} : shop);
+  }
+  return [...merged.values()];
 }

@@ -16,11 +16,17 @@ final class CatalogController
             'after' => ['nullable', 'integer', 'min:0'],
             'q' => ['nullable', 'string', 'max:80'],
             'mode' => ['nullable', 'in:all,pickup,delivery'],
+            'view' => ['nullable', 'in:stores,items'],
+            'shop_id' => ['nullable', 'integer', 'min:1'],
         ]);
         $after = (int) ($input['after'] ?? 0);
         $terms = preg_split('/\s+/u', trim($input['q'] ?? ''), 8, PREG_SPLIT_NO_EMPTY) ?: [];
         $mode = $input['mode'] ?? 'all';
+        if (($input['view'] ?? 'items') === 'stores') {
+            return $this->stores($after, $terms, $mode);
+        }
         $query = $this->items()->where('items.id', '>', $after)
+            ->when(isset($input['shop_id']), fn (Builder $query) => $query->where('items.shop_id', $input['shop_id']))
             ->whereExists(function (Builder $shops) use ($mode): void {
                 $this->shopExists($shops);
                 if ($mode !== 'all') {
@@ -44,6 +50,56 @@ final class CatalogController
             'shops' => $this->groupShops($page),
             'next_after' => $rows->count() > 30 ? (int) $page->last()->item_id : null,
         ])->header('Cache-Control', 'public, max-age=10, s-maxage=15');
+    }
+
+    private function stores(int $after, array $terms, string $mode): JsonResponse
+    {
+        $query = $this->publicShops(DB::table('shops'))->where('shops.id', '>', $after);
+        if ($mode !== 'all') {
+            $query->where($mode === 'pickup' ? 'shops.offers_pickup' : 'shops.offers_delivery', true);
+        }
+        $query->whereExists(fn (Builder $items) => $items->from('menu_items')
+            ->selectRaw('1')->whereColumn('menu_items.shop_id', 'shops.id')->where('is_available', true));
+        foreach ($terms as $term) {
+            $pattern = '%'.strtr(mb_strtolower($term), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(fn (Builder $match) => $match
+                ->whereRaw("lower(shops.name) like ? escape '!'", [$pattern])
+                ->orWhereRaw("lower(shops.description) like ? escape '!'", [$pattern])
+                ->orWhereExists(fn (Builder $items) => $items->from('menu_items')->selectRaw('1')
+                    ->whereColumn('menu_items.shop_id', 'shops.id')->where('is_available', true)
+                    ->where(fn (Builder $item) => $item
+                        ->whereRaw("lower(menu_items.name) like ? escape '!'", [$pattern])
+                        ->orWhereRaw("lower(menu_items.description) like ? escape '!'", [$pattern]))));
+        }
+        $rows = $query->orderBy('shops.id')->limit(31)->get([
+            'id', 'name', 'description', 'offers_pickup', 'offers_delivery',
+            'delivery_fee_cents', 'profile_image_path', 'cover_image_path',
+            'wallet_qr_path',
+        ]);
+        $page = $rows->take(30);
+
+        return response()->json([
+            'shops' => $page->map(fn ($shop) => $this->shopData($shop, (bool) $shop->wallet_qr_path))->values(),
+            'next_after' => $rows->count() > 30 ? (int) $page->last()->id : null,
+        ])->header('Cache-Control', 'public, max-age=10, s-maxage=15');
+    }
+
+    private function shopData(object $shop, bool $wallet): array
+    {
+        $id = (int) $shop->id;
+
+        return [
+            'id' => $id,
+            'name' => $shop->name,
+            'description' => $shop->description,
+            'offers_pickup' => (bool) $shop->offers_pickup,
+            'offers_delivery' => (bool) $shop->offers_delivery,
+            'delivery_fee_cents' => (int) $shop->delivery_fee_cents,
+            'profile_image_url' => $shop->profile_image_path ? '/api/v1/store-images/'.$id.'/profile' : null,
+            'cover_image_url' => $shop->cover_image_path ? '/api/v1/store-images/'.$id.'/cover' : null,
+            'supports_wallet' => $wallet,
+            'items' => [],
+        ];
     }
 
     public function cart(Request $request): JsonResponse
@@ -98,18 +154,7 @@ final class CatalogController
             if (! $shop) {
                 continue;
             }
-            $shops[$id] ??= [
-                'id' => $id,
-                'name' => $shop->name,
-                'description' => $shop->description,
-                'offers_pickup' => (bool) $shop->offers_pickup,
-                'offers_delivery' => (bool) $shop->offers_delivery,
-                'delivery_fee_cents' => (int) $shop->delivery_fee_cents,
-                'profile_image_url' => $shop->profile_image_path ? '/api/v1/store-images/'.$id.'/profile' : null,
-                'cover_image_url' => $shop->cover_image_path ? '/api/v1/store-images/'.$id.'/cover' : null,
-                'supports_wallet' => (bool) $shop->supports_wallet,
-                'items' => [],
-            ];
+            $shops[$id] ??= $this->shopData($shop, (bool) $shop->supports_wallet);
             $shops[$id]['items'][] = [
                 'id' => (int) $row->item_id,
                 'shop_id' => $id,

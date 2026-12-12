@@ -1,8 +1,10 @@
 import { apiUrl } from '../../core/api/url';
 import type { CatalogPage } from './types';
 
-export async function getCatalog(query: string, after: number | null, signal: AbortSignal): Promise<CatalogPage> {
+export async function getCatalog(query: string, after: number | null, signal: AbortSignal, shopId?: number): Promise<CatalogPage> {
   const url = apiUrl('/api/v1/catalog');
+  if (shopId === undefined) url.searchParams.set('view', 'stores');
+  else url.searchParams.set('shop_id', String(shopId));
   if (query.trim()) url.searchParams.set('q', query.trim().slice(0, 80));
   if (after !== null) url.searchParams.set('after', String(after));
   const response = await fetch(url.toString(), {signal, headers: {Accept: 'application/json'}});

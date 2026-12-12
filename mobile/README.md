@@ -4,7 +4,7 @@ One native app for existing customer, store and admin roles, using Expo and Reac
 
 ## Current status
 
-Initial native foundation only: a read-only paginated public catalog, bottom search, loading/error/retry states, and safe-area layout. No mock checkout, fake accounts, admin screens, new features, or direct MySQL connections.
+Customer Explore, store menu and cart are implemented against the real public catalog and order APIs. Explore is store-first; the welcome banner and up to four currently available stores form a manually swipeable carousel. Native customer sign-in is session-only in this UI pass; account recovery, durable secure session storage, complete orders/payment and messaging workspaces, and store/admin workspaces remain release blockers. Wallet selection is shown when supported by the store, but wallet order submission is intentionally blocked until reporting and verification screens exist. Cash checkout uses the actual Laravel order API. Cart and retry state are session-only; release requires durable recovery from interrupted submissions. No fake data or direct MySQL connections.
 
 ## Setup
 
