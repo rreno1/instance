@@ -52,3 +52,7 @@ Expo account/project: `@rreno35/tabo`; source destination `renoir35/tabo`; publi
 No native builds, releases or OTA publications are triggered by configuration changes. The existing verification workflow is manual-only while preparing release settings.
 
 OTA preparation resolved and locked expo-updates 55.0.33 in run 48973331606. Expo compatibility, TypeScript and npm audit passed; no bundle export or native compilation was performed. The temporary dependency-lock preparation workflow was removed. Actual OTA operation requires a newly installed native build and explicit publish approval.
+
+## Configuration-only preflight
+
+After migration, manually run `Tabo configuration preflight (no build)` in `renoir35/tabo`. It checks setting presence and formats without printing credentials, installs the lock, audits and typechecks, verifies configured Expo identity and access, and checks read access to the initialized public releases repository. It never compiles, deploys, publishes OTA, or creates a release. Optional live API checks use only HTTPS GET requests to health/catalog/orders after deployment; a real catalog response validates a database-backed route. Certificate format and read access do not prove the remote keystore identity or release-token write permission. Validate those separately before distribution.
