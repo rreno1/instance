@@ -3,6 +3,8 @@ import {ActivityIndicator, Alert, BackHandler, FlatList, Image, KeyboardAvoiding
 import {Ionicons} from '@expo/vector-icons';
 import * as Crypto from 'expo-crypto';
 import {apiUrl} from '../../core/api/url';
+import {ApiError, request, message} from '../../core/api/request';
+import {CustomerActivity} from '../customer/activity';
 import {formatMoney} from '../../core/format/money';
 import {colors as c} from '../../core/theme/colors';
 import {useCatalog} from './use-catalog';
@@ -19,27 +21,6 @@ type Profile = {name:string;phone:string;address:string|null;payment_preference:
 type Session = {user:User;token:string;profile:Profile|null};
 type OrderInput = {shop_id:number;items:{id:number;quantity:number}[];method:Method;payment_method:Payment;phone:string;delivery_address?:string;expected_total_cents:number;request_id:string};
 type Pending = {input:OrderInput;userId:number};
-class ApiError extends Error {
-  constructor(message:string, readonly status:number) {super(message);}
-}
-async function request<T>(path:string, token?:string, method='GET', body?:unknown):Promise<T> {
-  const abort = new AbortController();
-  const timer = setTimeout(()=>abort.abort(), 20000);
-  try {
-    const response = await fetch(apiUrl(path).toString(), {method,signal:abort.signal,headers:{
-      Accept:'application/json', ...(token ? {Authorization:'Bearer '+token}:{}),
-      ...(body === undefined ? {} : {'Content-Type':'application/json'}),
-    },...(body === undefined ? {} : {body:JSON.stringify(body)})});
-    const data = await response.json().catch(()=>null);
-    if (!response.ok) {
-      const first = data?.errors ? Object.values(data.errors)[0] : null;
-      throw new ApiError(Array.isArray(first) && typeof first[0]==='string' ? first[0] : typeof data?.message==='string' && response.status<500 ? data.message : 'Request failed. Please try again.',response.status);
-    }
-    if (!data) throw new Error('The server response was incomplete. Please retry.');
-    return data as T;
-  } finally {clearTimeout(timer);}
-}
-const message = (e:unknown) => e instanceof ApiError ? e.message : 'Could not reach the server. Please try again.';
 const subtotal = (basket:Basket|null) => basket?.lines.reduce((n,l)=>n+l.product.price_cents*l.quantity,0) ?? 0;
 const count = (basket:Basket|null) => basket?.lines.reduce((n,l)=>n+l.quantity,0) ?? 0;
 const fulfillment = (shop:Shop) => [shop.offers_pickup?'Pickup':null,shop.offers_delivery?'Delivery':null].filter(Boolean).join(' & ');
@@ -126,7 +107,7 @@ function Cart({basket,change,back,more,session,signIn,updateSession,onSuccess,re
   async function place() {
     if(!basket||gate.current||!basket.lines.length)return;
     if(!session){signIn();return;}
-    if(!pending&&payment==='e_wallet'){setError('Wallet payment reporting is not available in this preview. Choose cash.');return;}
+    if(!pending&&payment==='e_wallet'){setError('Wallet checkout is not open until stores can verify payments. Choose cash.');return;}
     if(pending&&pending.userId!==session.user.id){setError('Sign in with the account that submitted this order before retrying.');return;}
     if(!pending&&(phone.replace(/\D/g,'').length<7||(method==='delivery'&&address.trim().length<8))){setError('Enter a valid contact number and delivery address if required.');return;}
     gate.current=true;setBusy(true);setError('');
@@ -167,7 +148,7 @@ function Cart({basket,change,back,more,session,signIn,updateSession,onSuccess,re
         <View style={s.row}><Choice label="Pickup" icon="bag-handle-outline" selected={displayedMethod==='pickup'} disabled={locked||!basket.shop.offers_pickup} onPress={()=>setMethod('pickup')}/><Choice label="Delivery" icon="bicycle-outline" selected={displayedMethod==='delivery'} disabled={locked||!basket.shop.offers_delivery} onPress={()=>setMethod('delivery')}/></View>
         <Text style={s.label}>Payment method</Text>
         <View style={s.row}><Choice label="Cash" icon="cash-outline" selected={displayedPayment==='cash'} disabled={locked} onPress={()=>setPayment('cash')}/>{basket.shop.supports_wallet&&<Choice label="E-wallet" icon="wallet-outline" selected={displayedPayment==='e_wallet'} disabled={locked} onPress={()=>setPayment('e_wallet')}/>}</View>
-        {displayedPayment==='e_wallet'&&<Text style={s.muted}>Wallet payment reporting is not available in this preview. Choose cash to place your order.</Text>}
+        {displayedPayment==='e_wallet'&&<Text style={s.muted}>Wallet checkout will open when store-side payment verification is ready. Choose cash for now.</Text>}
         {session&&!pending&&<><Field label="Contact number" value={phone} onChange={setPhone} phone placeholder="09…"/>{method==='delivery'&&<Field label="Delivery address" value={address} onChange={setAddress}/>}</>}
         <View style={s.divider}/><View style={s.between}><Text style={s.muted}>Subtotal</Text><Text style={s.price}>{formatMoney(subtotal(basket))}</Text></View>
         {displayedMethod==='delivery'&&<View style={s.between}><Text style={s.muted}>Delivery fee</Text><Text style={s.price}>{formatMoney(fee)}</Text></View>}
@@ -208,28 +189,6 @@ function Account({session,onSession,onDone}:{session:Session|null;onSession:(s:S
     {!!error&&<Text accessibilityRole="alert" style={s.muted}>{error}</Text>}
   </ScrollView>;
 }
-type OrderSummary={id:number;shop_name:string;status:string;total_cents:number};
-type Thread={order_id:number;shop_name:string;unread_count:number};
-function ActivityTab({tab,session,onSignIn}:{tab:'Orders'|'Messages';session:Session|null;onSignIn:()=>void}) {
-  const [orders,setOrders]=useState<OrderSummary[]>([]),[threads,setThreads]=useState<Thread[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(false),[retry,setRetry]=useState(0);
-  useEffect(()=>{
-    let active=true;setOrders([]);setThreads([]);setError('');
-    if(!session)return;
-    setLoading(true);
-    const task=tab==='Orders'?request<{orders:OrderSummary[]}>('/api/v1/orders',session.token).then(r=>{if(active)setOrders(r.orders);}):request<{threads:Thread[]}>('/api/v1/messages',session.token).then(r=>{if(active)setThreads(r.threads);});
-    void task.catch(e=>{if(active)setError(message(e));}).finally(()=>{if(active)setLoading(false);});
-    return()=>{active=false;};
-  },[tab,session,retry]);
-  return <ScrollView style={s.fill} contentContainerStyle={s.list}><Text style={s.heading}>{tab}</Text>
-    {!session?<><Text style={s.muted}>Sign in to view your {tab.toLowerCase()}.</Text><Primary label="Sign in" onPress={onSignIn}/></>:<>
-      {loading&&<ActivityIndicator color={c.brand}/>}
-      {!!error&&<><Text accessibilityRole="alert" style={s.muted}>{error}</Text><Primary label="Retry" onPress={()=>setRetry(n=>n+1)}/></>}
-      {!loading&&!error&&(tab==='Orders'?orders.length===0:threads.length===0)&&<Text style={s.muted}>No {tab.toLowerCase()} yet.</Text>}
-      {tab==='Orders'?orders.map(o=><View key={o.id} style={s.sectionSmall}><View style={s.between}><Text style={s.itemTitle}>{o.shop_name}</Text><Text style={s.price}>{formatMoney(o.total_cents)}</Text></View><Text style={s.muted}>#{o.id} · {o.status.replace(/_/g,' ')}</Text><View style={s.divider}/></View>):threads.map(t=><View key={t.order_id} style={s.sectionSmall}><Text style={s.itemTitle}>{t.shop_name}</Text><Text style={s.muted}>Order #{t.order_id} · {t.unread_count} unread</Text><View style={s.divider}/></View>)}
-      {tab==='Messages'&&threads.length>0&&<Text style={s.muted}>Conversation view is not available in this preview yet.</Text>}
-    </>}
-  </ScrollView>;
-}
 export function CatalogScreen() {
   const [tab,setTab]=useState<Tab>('Explore'),[shop,setShop]=useState<Shop|null>(null),[cart,setCart]=useState(false),[basket,setBasket]=useState<Basket|null>(null),[session,setSession]=useState<Session|null>(null),[returnCart,setReturnCart]=useState(false),[pending,setPending]=useState<Pending|null>(null),[busy,setBusy]=useState(false);
   function back(){if(busy)return;if(cart){setCart(false);return;}if(shop){setShop(null);return;}setTab('Explore');}
@@ -253,7 +212,7 @@ export function CatalogScreen() {
   if(cart)return <Cart basket={basket} change={change} back={back} more={openStore} session={session} signIn={signIn} updateSession={setSession} onSuccess={()=>{setBasket(null);setCart(false);setShop(null);setTab('Orders');Alert.alert('Order placed','Your store will review the order.');}} replaceBasket={setBasket} pending={pending} setPending={setPending} busy={busy} setBusy={setBusy}/>;
   if(shop&&tab==='Explore')return <StoreMenu key={shop.id} shop={shop} basket={basket} change={change} back={back} openCart={()=>setCart(true)} locked={busy||!!pending}/>;
   return <View style={s.fill}>
-    {tab==='Explore'?<Explore openStore={openStore} openCart={()=>setCart(true)} items={count(basket)}/>:tab==='Account'?<Account session={session} onSession={setSession} onDone={()=>{if(returnCart){setReturnCart(false);setCart(true);}else setTab('Account');}}/>:<ActivityTab key={tab} tab={tab} session={session} onSignIn={()=>setTab('Account')}/>}
+    {tab==='Explore'?<Explore openStore={openStore} openCart={()=>setCart(true)} items={count(basket)}/>:tab==='Account'?<Account session={session} onSession={setSession} onDone={()=>{if(returnCart){setReturnCart(false);setCart(true);}else setTab('Account');}}/>:<CustomerActivity key={tab} tab={tab} token={session?.token} onSignIn={()=>setTab('Account')}/>}
     <View style={s.nav}>{tabs.map(t=><Pressable key={t.name} accessibilityRole="tab" accessibilityState={{selected:tab===t.name}} onPress={()=>{setTab(t.name);setShop(null);setReturnCart(false);}} style={s.navItem}><Icon name={t.icon} color={tab===t.name?c.brand:c.muted}/><Text style={[s.navText,{color:tab===t.name?c.brand:c.muted}]}>{t.name}</Text></Pressable>)}</View>
   </View>;
 }

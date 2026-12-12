@@ -4,7 +4,7 @@ One native app for existing customer, store and admin roles, using Expo and Reac
 
 ## Current status
 
-Customer Explore, store menu and cart are implemented against the real public catalog and order APIs. Explore is store-first; the welcome banner and up to four currently available stores form a manually swipeable carousel. Native customer sign-in is session-only in this UI pass; account recovery, durable secure session storage, complete orders/payment and messaging workspaces, and store/admin workspaces remain release blockers. Wallet selection is shown when supported by the store, but wallet order submission is intentionally blocked until reporting and verification screens exist. Cash checkout uses the actual Laravel order API. Cart and retry state are session-only; release requires durable recovery from interrupted submissions. No fake data or direct MySQL connections.
+Customer Explore, store menu and cart use the Laravel catalog and order APIs. Explore is store-first; the welcome banner and up to four available stores form a manually swipeable carousel. Customer Orders now includes active/history lists, order details, payment status, protected wallet QR and transfer-reference reporting for existing eligible orders, and completed-order reviews. Messages includes a paginated inbox, order conversations, sending and read markers. New wallet checkout remains disabled until the store-side verification interface is implemented. Cash checkout uses the Laravel order API. Native customer sign-in and cart/retry state are session-only; account recovery, secure durable session and interrupted-submission recovery, store/admin workspaces, and build/device verification remain release blockers. No fake data or direct MySQL connections.
 
 ## Setup
 
@@ -24,4 +24,5 @@ Use Node 22 and the Expo SDK 55-compatible dependency set. Install dependencies,
 
 - `src/core/api/`: shared HTTPS endpoint configuration.
 - `src/core/theme/` and `src/core/format/`: common design tokens and formatting.
-- `src/features/catalog/`: catalog types, API adapter, state hook and native screen. Future customer, store, admin and authentication modules follow the same separation without duplicating Laravel rules.
+- `src/features/catalog/`: catalog types, API adapter, state hook and Explore/store/cart screens.
+- `src/features/customer/`: customer order and conversation screens using the shared API request helper. Future role workspaces reuse the API without duplicating Laravel rules.
