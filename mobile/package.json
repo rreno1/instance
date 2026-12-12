@@ -11,24 +11,29 @@
     "check": "expo install --check"
   },
   "dependencies": {
-    "expo": "~55.0.0",
-    "react": "19.2.0",
-    "react-native": "0.83.10",
-    "react-native-safe-area-context": "~5.6.0",
+    "@config-plugins/react-native-blob-util": "13.0.0",
+    "@config-plugins/react-native-pdf": "13.0.0",
     "@expo/vector-icons": "^15.0.3",
-    "expo-font": "~55.0.8",
-    "expo-crypto": "~55.0.19",
-    "expo-secure-store": "~55.0.0",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "expo": "~55.0.0",
+    "expo-crypto": "~55.0.19",
     "expo-document-picker": "~55.0.0",
     "expo-file-system": "~55.0.26",
+    "expo-font": "~55.0.8",
+    "expo-secure-store": "~55.0.0",
+    "react": "19.2.0",
+    "react-native": "0.83.10",
+    "react-native-blob-util": "0.24.13",
     "react-native-pdf": "7.0.4",
-    "react-native-blob-util": "0.24.7",
-    "@config-plugins/react-native-pdf": "13.0.0",
-    "@config-plugins/react-native-blob-util": "13.0.0"
+    "react-native-safe-area-context": "~5.6.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.10",
     "typescript": "~5.9.2"
+  },
+  "overrides": {
+    "glob": ">14.0.5 <15",
+    "minimatch": ">11.0.7 <12",
+    "zod": "^4.6.6"
   }
 }
