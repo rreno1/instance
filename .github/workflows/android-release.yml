@@ -1,0 +1,63 @@
+name: Publish verified Tabo APK
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Tabo signed Android APK workflow run ID
+        type: string
+        required: true
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: tabo-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'renoir35/tabo' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Validate trusted build and retrieve exact artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" > "$RUNNER_TEMP/build.json"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '.status=="completed" and .conclusion=="success" and .head_branch=="main" and .head_repository.full_name==$repo and .path==".github/workflows/android-local.yml" and .name=="Tabo signed Android APK"' "$RUNNER_TEMP/build.json" >/dev/null
+          number="$(jq -r .run_number "$RUNNER_TEMP/build.json")"
+          attempt="$(jq -r .run_attempt "$RUNNER_TEMP/build.json")"
+          sha="$(jq -r .head_sha "$RUNNER_TEMP/build.json")"
+          [[ "$number" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ && "$sha" =~ ^[a-f0-9]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/attempts/$attempt/jobs" | jq -e 'any(.jobs[]; .conclusion=="success" and any(.steps[]; .name=="Verify package, signing identity and upgrade version" and .conclusion=="success") and any(.steps[]; .name=="Install and launch on Android 14" and .conclusion=="success") and any(.steps[]; .name=="Upload verified APK" and .conclusion=="success"))' >/dev/null
+          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tabo-Android-$number" --dir "$RUNNER_TEMP/tabo-release"
+          cd "$RUNNER_TEMP/tabo-release"
+          test -f Tabo.apk && test ! -L Tabo.apk
+          test -f SHA256SUMS.txt && test ! -L SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" -eq 1
+          grep -Eq '^[a-f0-9]{64}  Tabo\.apk$' SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          unzip -tq Tabo.apk
+          { echo "TAG=android-preview-$number-$attempt"; echo "SOURCE_SHA=$sha"; } >> "$GITHUB_ENV"
+      - name: Publish direct APK to dedicated release repository
+        env:
+          GH_TOKEN: ${{ secrets.TABO_RELEASE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "Missing dedicated release repository token."; exit 1; }
+          repo=renoir35/tabo-releases
+          cd "$RUNNER_TEMP/tabo-release"
+          digest="$(sha256sum Tabo.apk | cut -d' ' -f1)"
+          # Release tags refer to the release repository, not the private source SHA.
+          gh api "repos/$repo/branches/main" --jq .commit.sha > "$RUNNER_TEMP/release-head.txt"
+          target="$(cat "$RUNNER_TEMP/release-head.txt")"
+          if ! gh release view "$TAG" --repo "$repo" --json tagName >/dev/null 2>&1; then
+            gh release create "$TAG" Tabo.apk SHA256SUMS.txt --repo "$repo" --target "$target" --prerelease --latest=false --title "Tabo Android $TAG" --notes "Verified signed preview APK. Source commit $SOURCE_SHA; build run $BUILD_RUN_ID. Download Tabo.apk directly. Not a Play Store release."
+          fi
+          gh api "repos/$repo/releases/tags/$TAG" | jq -e --arg digest "sha256:$digest" '.draft==false and .prerelease==true and any(.assets[]; .name=="Tabo.apk" and .digest==$digest)' >/dev/null
+          url="$(gh api "repos/$repo/releases/tags/$TAG" --jq '.assets[] | select(.name=="Tabo.apk") | .browser_download_url')"
+          printf '### Direct APK download\n[Download Tabo.apk](%s)\nSHA-256: %s\n' "$url" "$digest" >> "$GITHUB_STEP_SUMMARY"
