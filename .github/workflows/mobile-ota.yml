@@ -1,0 +1,73 @@
+name: Tabo Mobile OTA
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Update channel (test preview first)
+        type: choice
+        options: [preview, production]
+        default: preview
+        required: true
+      platform:
+        description: Installed app platform
+        type: choice
+        options: [android, ios, all]
+        default: android
+        required: true
+      message:
+        description: Release notes
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: tabo-ota-${{ inputs.channel }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'renoir35/tabo' && github.ref == 'refs/heads/main'
+    environment: ${{ inputs.channel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    env:
+      CI: 'true'
+      TABO_EXPO_PROJECT_ID: ${{ vars.TABO_EXPO_PROJECT_ID }}
+      EXPO_PUBLIC_API_ORIGIN: ${{ vars.TABO_API_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Validate source and dependency lock
+        run: |
+          npm ci --no-audit --no-fund
+          npm audit --audit-level=moderate
+          npm run check
+          npm run typecheck
+          npx --yes expo-doctor
+      - name: Publish compatible update only after native rollout is approved
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          CHANNEL: ${{ inputs.channel }}
+          PLATFORM: ${{ inputs.platform }}
+          MESSAGE: ${{ inputs.message }}
+          OTA_ENABLED: ${{ vars.TABO_OTA_ENABLED }}
+        run: |
+          test "$OTA_ENABLED" = 'true' || { echo 'Native build/OTA approval is not configured for this environment.'; exit 1; }
+          test -n "$EXPO_TOKEN" && test -n "$MESSAGE"
+          node - <<'JS'
+          const assert=require('node:assert/strict');
+          assert.match(process.env.TABO_EXPO_PROJECT_ID||'',/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i);
+          const u=new URL(process.env.EXPO_PUBLIC_API_ORIGIN);
+          assert(u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash&&!u.hostname.endsWith('.invalid')&&u.hostname!=='localhost');
+          JS
+          npx --yes eas-cli project:info
+          npx --yes eas-cli update --channel "$CHANNEL" --environment "$CHANNEL" --platform "$PLATFORM" --message "$MESSAGE" --non-interactive
