@@ -13,6 +13,7 @@ import type {Basket,Payment,Method,Session,Pending} from '../customer/types';
 import {CustomerAccount} from '../customer/account';
 import {useCustomerState} from '../customer/state';
 import {StoreWorkspace} from '../store/workspace';
+import {AdminWorkspace} from '../admin/workspace';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 type Tab = 'Explore' | 'Orders' | 'Messages' | 'Account';
@@ -161,9 +162,9 @@ export function CatalogScreen() {
   const [tab,setTab]=useState<Tab>('Explore'),[shop,setShop]=useState<Shop|null>(null),[cart,setCart]=useState(false),[returnCart,setReturnCart]=useState(false),[busy,setBusy]=useState(false);
   const {basket,setBasket,session,setSession,pending,persistPending,finishOrder,ready,storageError,retry,signOut}=useCustomerState();
   const openedRecovery=useRef(false);
-  useEffect(()=>{if(ready&&!openedRecovery.current){openedRecovery.current=true;if(pending&&session?.user.role!=='store')setCart(true);}},[ready,pending,session?.user.role]);
+  useEffect(()=>{if(ready&&!openedRecovery.current){openedRecovery.current=true;if(pending&&(!session||session.user.role==='customer'))setCart(true);}},[ready,pending,session?.user.role]);
   function back(){if(busy)return;if(cart){setCart(false);return;}if(shop){setShop(null);return;}setTab('Explore');}
-  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(session?.user.role==='store')return false;if(cart||shop||tab!=='Explore'){back();return true;}return false;});return()=>sub.remove();},[cart,shop,tab,busy,session?.user.role]);
+  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(session&&session.user.role!=='customer')return false;if(cart||shop||tab!=='Explore'){back();return true;}return false;});return()=>sub.remove();},[cart,shop,tab,busy,session?.user.role]);
   function openStore(value:Shop){setShop(value);setCart(false);setTab('Explore');}
   function signIn(){setReturnCart(cart);setCart(false);setShop(null);setTab('Account');}
   function change(owner:Shop,product:Product,quantity:number){
@@ -181,6 +182,7 @@ export function CatalogScreen() {
     });
   }
   if(!ready)return <View style={[s.fill,s.list]}><Text style={s.heading}>tabo.</Text>{storageError?<><Text accessibilityRole="alert" style={s.muted}>{storageError}</Text><Primary label="Try again" onPress={retry}/></>:<ActivityIndicator color={c.brand}/>}</View>;
+  if(session?.user.role==='admin')return <AdminWorkspace key={session.user.id} session={session} onSignOut={signOut}/>;
   if(session?.user.role==='store')return <StoreWorkspace key={session.user.id} session={session} onSignOut={signOut}/>;
   if(cart)return <Cart key={session?.user.id??'guest'} basket={basket} change={change} back={back} more={openStore} session={session} signIn={signIn} onSuccess={async()=>{await finishOrder();setCart(false);setShop(null);setTab('Orders');Alert.alert('Order placed','Your store will review the order.');}} replaceBasket={setBasket} pending={pending} setPending={persistPending} busy={busy} setBusy={setBusy}/>;
   if(shop&&tab==='Explore')return <StoreMenu key={shop.id} shop={shop} basket={basket} change={change} back={back} openCart={()=>setCart(true)} locked={busy||!!pending}/>;

@@ -56,8 +56,8 @@ export function CustomerAccount({session,onSession,onSignOut,onDone}:{session:Se
      if(kind==='login'){
        const r=await request<{user:User;token:string}>('/api/v1/auth/login',undefined,'POST',{email:mail,password});
        setPassword('');
-       if(!['customer','store'].includes(r.user.role)){await request('/api/v1/auth/logout',r.token,'POST').catch(()=>{});throw new ApiError('This account workspace is not available yet.',403);}
-       try{const data=r.user.role==='customer'?await request<{profile:Profile|null}>('/api/v1/customer/profile',r.token):{profile:null};await onSession({user:r.user,token:r.token,profile:data.profile});if(data.profile||r.user.role==='store')onDone();}
+       if(!['customer','store','admin'].includes(r.user.role)){await request('/api/v1/auth/logout',r.token,'POST').catch(()=>{});throw new ApiError('This account workspace is not available yet.',403);}
+       try{const data=r.user.role==='customer'?await request<{profile:Profile|null}>('/api/v1/customer/profile',r.token):{profile:null};await onSession({user:r.user,token:r.token,profile:data.profile});if(data.profile||r.user.role!=='customer')onDone();}
        catch(e){await request('/api/v1/auth/logout',r.token,'POST').catch(()=>{});throw e;}
      }else if(kind==='register'){
        await request('/api/v1/auth/register',undefined,'POST',{name:name.trim(),email:mail,password,password_confirmation:confirm});
