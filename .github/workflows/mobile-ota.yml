@@ -36,8 +36,7 @@ jobs:
     env:
       CI: 'true'
       TABO_EXPO_PROJECT_ID: ${{ vars.TABO_EXPO_PROJECT_ID }}
-      EXPO_PUBLIC_API_ORIGIN: ${{ vars.TABO_API_ORIGIN || 'https://deft-gray-finch-93.hostingersite.com' }}
-      TABO_OTA_CHANNEL: ${{ inputs.channel }}
+      EXPO_PUBLIC_API_ORIGIN: ${{ vars.TABO_API_ORIGIN }}
     steps:
       - uses: actions/checkout@v4
         with:
