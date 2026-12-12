@@ -8,6 +8,7 @@ import {formatMoney} from '../../core/format/money';
 import {colors as c} from '../../core/theme/colors';
 import type {Session} from '../customer/types';
 import {Conversation} from '../customer/activity';
+import {StoreOnboarding} from './enrollment';
 
 type Tab='Orders'|'Menu'|'Messages'|'Store';
 type IconName=React.ComponentProps<typeof Ionicons>['name'];
@@ -120,8 +121,9 @@ export function StoreWorkspace({session,onSignOut}:{session:Session;onSignOut:()
  function changeTab(next:Tab){if(busy||loading)return;setTab(next);setPage(null);setChat(null);setError('');}
  const selected=orders.find(o=>o.id===orderId);
  const refresh=<RefreshControl refreshing={loading} onRefresh={()=>void load()} tintColor={c.brand}/>;
+ if(!shop&&application?.status==='approved'&&!application.onboarded_at)return <StoreOnboarding key={application.id} application={application} token={token} onDone={()=>void load()} onSignOut={logout}/>;
  if(!shop)return <View style={s.fill}><Header title="Store"/><ScrollView contentContainerStyle={s.content} refreshControl={refresh}>{loading&&<ActivityIndicator color={c.brand}/>}
- {application&&<><Text style={s.heading}>{application.name}</Text><Text style={s.status}>{application.status}</Text>{application.decision_reason&&<Text style={s.muted}>{application.decision_reason}</Text>}<Text style={s.muted}>{application.status==='approved'?'Complete store onboarding before opening the workspace. Initial onboarding is not available in this mobile preview yet.':application.status==='pending'?'Your application is awaiting administrator review.':'This store cannot operate in its current status.'}</Text></>}
+ {application&&<><Text style={s.heading}>{application.name}</Text><Text style={s.status}>{application.status}</Text>{application.decision_reason&&<Text style={s.muted}>{application.decision_reason}</Text>}<Text style={s.muted}>{application.status==='approved'?'Your store is approved. Refresh to load the workspace.':application.status==='pending'?'Your application is awaiting administrator review.':'This store cannot operate in its current status.'}</Text></>}
  <ErrorText error={error}/><Button label="Refresh status" disabled={loading} onPress={()=>void load()}/><Link label="Sign out" onPress={logout}/></ScrollView></View>;
  if(chat)return <Conversation key={chat.order_id} thread={chat} token={token} back={back}/>;
  if(page==='order'&&selected)return <OrderDetail order={selected} back={back} busy={busy||loading} onStatus={v=>transition(selected,v)} onPayment={()=>setPage('payment')} onChat={()=>openChat(selected.id)} error={error}/>;

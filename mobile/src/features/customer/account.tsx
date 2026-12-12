@@ -5,6 +5,7 @@ import {apiUrl} from '../../core/api/url';
 import {ApiError,request,message} from '../../core/api/request';
 import {colors as c} from '../../core/theme/colors';
 import type {Payment,Profile,Session,User} from './types';
+import {StoreRegistration} from '../store/enrollment';
 
 type Mode='login'|'register'|'verify'|'forgot'|'reset';
 function Field({label,value,onChange,secret=false,email=false,phone=false,code=false,placeholder,maxLength=500,editable=true}:{label:string;value:string;onChange:(v:string)=>void;secret?:boolean;email?:boolean;phone?:boolean;code?:boolean;placeholder?:string;maxLength?:number;editable?:boolean}){
@@ -45,6 +46,7 @@ function ProfileForm({session,onSession,onDone,onSignOut}:{session:Session;onSes
 export function CustomerAccount({session,onSession,onSignOut,onDone}:{session:Session|null;onSession:(s:Session)=>Promise<void>;onSignOut:()=>Promise<void>;onDone:()=>void}){
  const [mode,setMode]=useState<Mode>('login'),[name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[code,setCode]=useState(''),[resetLink,setResetLink]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const gate=useRef(false);
+ const [storeRegistration,setStoreRegistration]=useState(false);
  useEffect(()=>{if(session){setPassword('');setConfirm('');setResetLink('');setCode('');}},[session]);
  function switchMode(next:Mode){if(gate.current)return;setMode(next);setPassword('');setConfirm('');setResetLink('');setCode('');setError('');setNotice('');}
  async function action(kind:Mode|'resend'){
@@ -81,6 +83,7 @@ export function CustomerAccount({session,onSession,onSignOut,onDone}:{session:Se
  const heading={login:'Sign in',register:'Create account',verify:'Verify email',forgot:'Forgot password',reset:'Reset password'}[mode];
  const passwordMode=mode==='register'||mode==='reset';
  const disabled=busy||(mode!=='reset'&&!email.trim())||(mode==='register'&&!name.trim())||(mode==='login'&&!password)||(passwordMode&&(password.length<15||password!==confirm))||(mode==='verify'&&!/^\d{6}$/.test(code))||(mode==='reset'&&!resetLink.trim());
+ if(!session&&storeRegistration)return <StoreRegistration onBack={()=>setStoreRegistration(false)} onSubmitted={(mail,sent)=>{setStoreRegistration(false);setEmail(mail);setMode('verify');setPassword('');setConfirm('');setCode('');setError('');setNotice(sent?'Check your email for a six-digit code.':'Your application was received. Use Resend code to verify your email.');}}/>;
  return <KeyboardAvoidingView style={s.fill} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView style={s.fill} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
  {session?<ProfileForm key={session.user.id} session={session} onSession={onSession} onDone={onDone} onSignOut={onSignOut}/>:<>
    <Text style={s.heading}>{heading}</Text>
@@ -92,7 +95,7 @@ export function CustomerAccount({session,onSession,onSignOut,onDone}:{session:Se
    {mode==='verify'&&<Field label="Six-digit code" value={code} onChange={setCode} code maxLength={6} editable={!busy}/>}
    {error&&<Text accessibilityRole="alert" style={s.muted}>{error}</Text>}{notice&&<Text style={s.link}>{notice}</Text>}
    <Button label={busy?'Please wait…':mode==='forgot'?'Send reset link':heading} disabled={disabled} onPress={()=>void action(mode)}/>
-   {mode==='login'?<><Link label="Create an account" disabled={busy} onPress={()=>switchMode('register')}/><Link label="Forgot password?" disabled={busy} onPress={()=>switchMode('forgot')}/><Link label="Verify email" disabled={busy} onPress={()=>switchMode('verify')}/></>:<>
+   {mode==='login'?<><Link label="Create an account" disabled={busy} onPress={()=>switchMode('register')}/><Link label="Register an invited store" disabled={busy} onPress={()=>{switchMode('login');setStoreRegistration(true);}}/><Link label="Forgot password?" disabled={busy} onPress={()=>switchMode('forgot')}/><Link label="Verify email" disabled={busy} onPress={()=>switchMode('verify')}/></>:<>
      {mode==='verify'&&<Link label="Resend code" disabled={busy||!email.trim()} onPress={()=>void action('resend')}/>}
      {mode==='forgot'&&<Link label="I already have a reset link" disabled={busy} onPress={()=>switchMode('reset')}/>}
      <Link label="Back to sign in" disabled={busy} onPress={()=>switchMode('login')}/>

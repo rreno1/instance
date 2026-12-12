@@ -7,9 +7,9 @@ let unauthorized:((token:string)=>void)|undefined;
 export function onUnauthorized(callback:((token:string)=>void)|undefined){unauthorized=callback;}
 export async function request<T>(path:string, token?:string, method='GET', body?:unknown):Promise<T> {
   const abort = new AbortController();
-  const timer = setTimeout(()=>abort.abort(), 20000);
+  const multipart=body instanceof FormData;
+  const timer = setTimeout(()=>abort.abort(), multipart?90000:20000);
   try {
-    const multipart=body instanceof FormData;
     const response = await fetch(apiUrl(path).toString(), {method,signal:abort.signal,headers:{
       Accept:'application/json', ...(token ? {Authorization:'Bearer '+token}:{}),
       ...(body === undefined || multipart ? {} : {'Content-Type':'application/json'}),
