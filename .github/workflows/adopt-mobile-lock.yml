@@ -1,0 +1,43 @@
+name: Adopt verified mobile dependency lock
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/adopt-mobile-lock.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  adopt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Retrieve reviewed candidate from this repository
+        uses: actions/download-artifact@v4
+        with:
+          name: mobile-polish-candidate
+          run-id: '48969018390'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/tabo-reviewed
+      - name: Verify exact candidate bytes and commit only dependency manifests
+        shell: bash
+        env:
+          CANDIDATE: ${{ runner.temp }}/tabo-reviewed
+        run: |
+          cd "$CANDIDATE"
+          printf '%s\n' '8d8979fd07651d682ef86c9f3c948f7bb327f3856048dfc4701928837432fa69  package.json' 'ebd549f9d57ad67fb56dbdf2811cb0e3ae323c12bd620f1cdbe25dfa2a5df858  package-lock.json' | sha256sum --check --strict
+          cd "$GITHUB_WORKSPACE"
+          cp "$CANDIDATE/package.json" mobile/package.json
+          cp "$CANDIDATE/package-lock.json" mobile/package-lock.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- mobile/package.json mobile/package-lock.json
+          git diff --cached --stat
+          git commit -m 'Adopt tested mobile dependency manifest and lockfile'
+          git push origin HEAD:main
