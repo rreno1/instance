@@ -71,7 +71,11 @@ final class StoreApplicationLifecycleTest extends TestCase
         $owner->markEmailAsVerified();
         $this->actingAs($owner)->getJson('/api/v1/store/application')->assertOk()->assertJsonPath('shop.status', 'pending');
         $this->postJson('/api/v1/store/onboarding', $this->onboarding())->assertConflict();
-        $this->actingAs($admin)->patchJson($status, ['status' => 'approved'])->assertOk();
+        $proof = Storage::disk('local')->get($shop->business_document_path);
+        Storage::disk('local')->delete($shop->business_document_path);
+        $this->actingAs($admin)->patchJson($status, ['status' => 'approved'])->assertConflict();
+        Storage::disk('local')->put($shop->business_document_path, $proof);
+        $this->patchJson($status, ['status' => 'approved'])->assertOk();
         $this->patchJson($status, ['status' => 'rejected'])->assertConflict();
         $this->assertDatabaseHas('shops', ['id' => $shop->id, 'status' => 'approved', 'onboarded_at' => null, 'is_open' => false]);
 

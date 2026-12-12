@@ -42,7 +42,7 @@ final class StoreApplicationController
 
     public function show(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->role === 'store' && $request->user()->hasVerifiedEmail(), 403);
+        abort_unless($request->user()?->role === 'store' && ! $request->user()->is_admin && $request->user()->hasVerifiedEmail(), 403);
         $shop = DB::table('shops')->where('owner_id', $request->user()->id)->first();
         abort_unless($shop, 404);
 
@@ -51,7 +51,7 @@ final class StoreApplicationController
 
     public function onboard(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->role === 'store' && $request->user()->hasVerifiedEmail(), 403);
+        abort_unless($request->user()?->role === 'store' && ! $request->user()->is_admin && $request->user()->hasVerifiedEmail(), 403);
         $photo = ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=6000,max_height=6000'];
         $input = $request->validate([
             'name' => ['required', 'string', 'max:120'],

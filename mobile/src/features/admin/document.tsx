@@ -25,7 +25,7 @@ export function PrivateDocument({id,token,onBack,onViewed}:{id:number;token:stri
     if(!active)return;const type=kind(bytes);const dir=folder();dir.create({idempotent:true,intermediates:true});
     saved=new File(dir,Crypto.randomUUID()+'.'+type);saved.create({overwrite:false});saved.write(bytes);
     if(active)setFile({uri:saved.uri,type});
-  }catch(e){if(active)setError(message(e));}}
+  }catch(e){if(active)setError(message(e));try{if(saved?.exists)saved.delete();}catch{}}}
   void load();
   return()=>{active=false;try{if(saved?.exists)saved.delete();}catch{}};
  },[id,token,attempt]);

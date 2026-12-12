@@ -125,6 +125,9 @@ final class StoreApplicationController
                 default => false,
             };
             abort_unless($valid, 409, 'This action is not available for the store’s current status.');
+            if ($status === 'approved') {
+                abort_unless(Storage::disk('local')->exists($shop->business_document_path), 409, 'The business document is unavailable. Restore it before approving this store.');
+            }
 
             DB::table('shops')->where('id', $shopId)->update([
                 'status' => $status,

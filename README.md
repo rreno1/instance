@@ -60,3 +60,7 @@ Authentication uses revocable, hashed, 30-day bearer tokens and email/password, 
 ## Hostinger preview
 
 Use a separate site and isolated database. Publish only the Laravel public entry point and its public files. Keep the application, keys, database, and PHP templates outside the document root. Use HTTPS, `APP_DEBUG=false`, a fresh application key, and a securely configured API. Configure transactional mail separately before enabling real sign-up and recovery. Do not migrate or import existing Tabo data for a preview.
+
+## Security baseline
+
+The API applies no-store headers to private responses and errors, with public catalog caching retained. The private disk has no generic signed serving route. Store approvals require the underlying document to exist. Password reset attempts are limited by normalized email and IP; order creation and invitations have dedicated rate limits. Cross-origin browser access is denied by default; set `TABO_CORS_ORIGINS` only to explicitly trusted origins if needed. Debug output is permitted only in local/testing environments. Production must still enforce HTTPS at the host, keep `backend/public` as the sole document root, protect and back up the database/private storage, use real mail, and run dependency advisories, authorization regressions and native-device checks before release.

@@ -38,7 +38,7 @@ Route::prefix('api/v1')->middleware('throttle:120,1')->group(function (): void {
         Route::post('register', [RegisteredUserController::class, 'store'])->middleware('throttle:5,1,register');
         Route::post('login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:tabo-login');
         Route::post('forgot-password', [PasswordResetController::class, 'store'])->middleware('throttle:tabo-recovery');
-        Route::post('reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:5,1,reset');
+        Route::post('reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:tabo-reset');
 
         Route::post('verify-email', [EmailVerificationController::class, 'update'])->middleware('throttle:10,1,verify');
         Route::post('resend-verification', [EmailVerificationController::class, 'store'])->middleware('throttle:5,1,resend');
@@ -51,7 +51,7 @@ Route::prefix('api/v1')->middleware('throttle:120,1')->group(function (): void {
 
         Route::middleware(EnsureCustomerOnboarded::class)->group(function (): void {
             Route::get('orders', [CustomerOrderController::class, 'index']);
-            Route::post('orders', [CustomerOrderController::class, 'store']);
+            Route::post('orders', [CustomerOrderController::class, 'store'])->middleware('throttle:20,1,order-create');
             Route::post('orders/resolve-request', [CustomerOrderController::class, 'resolve'])->middleware('throttle:12,1,order-resolve');
             Route::get('orders/{order}/payment-qr', [WalletPaymentController::class, 'image'])->whereNumber('order');
             Route::post('orders/{order}/payment-report', [WalletPaymentController::class, 'report'])->middleware('throttle:12,1,wallet-report')->whereNumber('order');
@@ -95,7 +95,7 @@ Route::prefix('api/v1')->middleware('throttle:120,1')->group(function (): void {
             ->middleware('throttle:10,1');
 
         Route::prefix('admin')->middleware('can:review-tabo-shops')->group(function (): void {
-            Route::post('store-invitations', [AdminStoreApplicationController::class, 'invite']);
+            Route::post('store-invitations', [AdminStoreApplicationController::class, 'invite'])->middleware('throttle:10,1,store-invite');
             Route::get('store-applications', [AdminStoreApplicationController::class, 'index']);
             Route::get('store-applications/{shop}/document', [AdminStoreApplicationController::class, 'document'])->whereNumber('shop');
             Route::patch('store-applications/{shop}/status', [AdminStoreApplicationController::class, 'status'])->whereNumber('shop');

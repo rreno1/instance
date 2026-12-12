@@ -6,7 +6,8 @@
     "orientation": "default",
     "userInterfaceStyle": "light",
     "android": {
-      "package": "online.ritzreno.tabo"
+      "package": "online.ritzreno.tabo",
+      "allowBackup": false
     },
     "ios": {
       "bundleIdentifier": "online.ritzreno.tabo",

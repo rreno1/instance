@@ -3,7 +3,8 @@
 return [
     'paths' => ['api/*'],
     'allowed_methods' => ['*'],
-    'allowed_origins' => ['*'],
+    // Native clients do not require CORS. Explicitly allow any future trusted web origins.
+    'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string) env('TABO_CORS_ORIGINS', ''))), fn (string $origin): bool => $origin !== '' && $origin !== '*')),
     'allowed_origins_patterns' => [],
     'allowed_headers' => ['*'],
     'exposed_headers' => [],

@@ -26,3 +26,16 @@ test('the api preserves verified email and onboarding gates', function () {
     $this->getJson('/api/v1/admin/dashboard')->assertForbidden();
     $this->getJson('/api/v1/csrf-token')->assertNotFound();
 });
+
+test('private API responses and errors are not cacheable while public catalog is', function () {
+    foreach (['/api/v1/session', '/api/v1/orders', '/api/v1/missing'] as $path) {
+        $response = $this->getJson($path)->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('X-Frame-Options', 'DENY')->assertHeader('Referrer-Policy', 'no-referrer');
+        expect($response->headers->get('Cache-Control'))->toContain('no-store');
+    }
+    $catalog = $this->getJson('/api/v1/catalog')->assertOk();
+    expect($catalog->headers->get('Cache-Control'))->toContain('public');
+    expect(config('filesystems.disks.local.serve'))->toBeFalse();
+    $this->getJson('/api/v1/session', ['Origin' => 'https://untrusted.example'])
+        ->assertHeaderMissing('Access-Control-Allow-Origin');
+});

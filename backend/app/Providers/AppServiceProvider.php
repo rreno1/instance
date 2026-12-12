@@ -64,6 +64,16 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('tabo-reset', function (Request $request): array {
+            $mail = $request->input('email');
+            $email = is_string($mail) ? Str::lower(trim($mail)) : '';
+
+            return [
+                Limit::perMinutes(15, 5)->by('account:'.hash('sha256', $email)),
+                Limit::perMinute(5)->by('ip:'.$request->ip()),
+            ];
+        });
+
         ResetPassword::createUrlUsing(static function ($user, string $token): string {
             return rtrim((string) config('app.url'), '/').'/auth/reset-password#'.http_build_query([
                 'token' => $token,

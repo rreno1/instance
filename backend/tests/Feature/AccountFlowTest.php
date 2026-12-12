@@ -93,4 +93,46 @@ final class AccountFlowTest extends TestCase
         $this->assertDatabaseMissing('api_tokens', ['user_id' => $user->id]);
         $this->postJson('/api/v1/auth/reset-password', $input)->assertUnprocessable();
     }
+
+    public function test_reset_attempts_are_limited_across_ips_for_the_same_email(): void
+    {
+        $email = 'recovery@example.test';
+        for ($i = 1; $i <= 5; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.'.$i])
+                ->postJson('/api/v1/auth/reset-password', [
+                    'email' => $i % 2 ? strtoupper($email) : $email,
+                    'token' => 'invalid-token',
+                    'password' => 'a-synthetic-long-password',
+                ])->assertUnprocessable();
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.6'])
+            ->postJson('/api/v1/auth/reset-password', [
+                'email' => $email,
+                'token' => 'invalid-token',
+                'password' => 'a-synthetic-long-password',
+            ])->assertTooManyRequests();
+    }
+
+    public function test_expired_and_revoked_bearer_tokens_cannot_access_private_routes(): void
+    {
+        $user = User::factory()->create();
+        $expired = str_repeat('a', 64);
+        DB::table('api_tokens')->insert([
+            'user_id' => $user->id, 'token_hash' => hash('sha256', $expired),
+            'expires_at' => now()->subMinute(), 'created_at' => now()->subDay(),
+        ]);
+        $this->withToken($expired)->getJson('/api/v1/customer/profile')->assertUnauthorized();
+        $this->app['auth']->forgetGuards();
+
+        $active = str_repeat('b', 64);
+        DB::table('api_tokens')->insert([
+            'user_id' => $user->id, 'token_hash' => hash('sha256', $active),
+            'expires_at' => now()->addDay(), 'created_at' => now(),
+        ]);
+        $this->withToken($active)->getJson('/api/v1/customer/profile')->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/v1/auth/logout')->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/v1/customer/profile')->assertUnauthorized();
+    }
 }

@@ -22,9 +22,16 @@ final class AuthenticatedSessionController
 
         return DB::transaction(function () use ($credentials): JsonResponse {
             $user = User::query()->where('email', $credentials['email'])->lockForUpdate()->first();
-            if (! $user || str_contains($credentials['password'], chr(0))
-                || User::tooLongForBcrypt($credentials['password'])
-                || ! Hash::check($credentials['password'], $user->password)) {
+            if (str_contains($credentials['password'], chr(0)) || User::tooLongForBcrypt($credentials['password'])) {
+                throw ValidationException::withMessages(['email' => 'The email or password is incorrect.']);
+            }
+            // Perform comparable password-hashing work for unknown accounts,
+            // rather than providing an immediate account-existence timing signal.
+            if (! $user) {
+                Hash::make($credentials['password']);
+                throw ValidationException::withMessages(['email' => 'The email or password is incorrect.']);
+            }
+            if (! Hash::check($credentials['password'], $user->password)) {
                 throw ValidationException::withMessages(['email' => 'The email or password is incorrect.']);
             }
             if (! $user->hasVerifiedEmail()) {
