@@ -34,3 +34,7 @@ Android backup is disabled in the native configuration. The app overlays its con
 ## Performance pass
 
 Active store refreshes request the menu only on the Menu tab. The seller shop response includes its public cover URL, avoiding a separate application-status request for active stores; denied access falls back to the existing application-status endpoint. Opening ordinary detail screens uses already-loaded data; mutations and explicit refresh still revalidate with Laravel. The product list uses native virtualization. Independent local restore reads run concurrently. These are source-level improvements; measure actual startup, rendering, bundle size and production response latency in a native build before release.
+
+## Verification workflow
+
+The repository's Tabo verification workflow runs the locked Composer audit, PHP syntax, Laravel regression suite, isolated HTTP smoke test, npm audit, Expo compatibility and TypeScript checks, Android/iOS JS exports and Android debug compilation. It does not deploy, use production credentials, or publish an APK. Download the evidence artifacts from the specific workflow run; the generated npm lockfile must be reviewed and committed before repeatable release builds. An export is not an iOS native build, and the debug APK contains a deliberately invalid API origin. Real device startup, API integration, and runtime performance remain separate release gates.

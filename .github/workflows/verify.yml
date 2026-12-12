@@ -1,0 +1,125 @@
+name: Tabo verification
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tabo-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: gd, mbstring, pdo_sqlite, pdo_mysql, dom, intl
+          tools: composer:v2
+          coverage: none
+      - name: Validate and install locked dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --no-interaction --prefer-dist --no-progress
+      - name: PHP syntax
+        run: find app bootstrap config database routes tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Dependency vulnerability audit
+        run: composer audit --locked --format=json | tee composer-audit.json
+      - name: Laravel regression suite
+        if: success() || failure()
+        run: php artisan test --log-junit ../backend-tests.xml
+      - name: Isolated HTTP smoke test
+        if: success() || failure()
+        run: |
+          export APP_ENV=testing APP_DEBUG=false DB_CONNECTION=sqlite CACHE_STORE=array SESSION_DRIVER=array MAIL_MAILER=array
+          export APP_KEY="$(php artisan key:generate --show)"
+          export DB_DATABASE="$(mktemp /tmp/tabo-check.XXXXXX.sqlite)"
+          php artisan migrate --force
+          php artisan serve --host=127.0.0.1 --port=8088 > /tmp/tabo-http.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$DB_DATABASE"' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8088/up >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8088/ | grep -F 'Your local favorites.'
+          curl -fsS http://127.0.0.1:8088/api/v1/catalog?view=stores | php -r '$v=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR); exit(isset($v["shops"]) && $v["shops"]===[] ? 0 : 1);'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8088/api/v1/orders)" = 401
+      - name: Save backend evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-verification
+          path: |
+            backend/composer-audit.json
+            backend-tests.xml
+            /tmp/tabo-http.log
+          if-no-files-found: warn
+
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      CI: 'true'
+      EXPO_PUBLIC_API_ORIGIN: https://tabo-verification.invalid
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Resolve dependencies
+        id: install
+        run: |
+          if test -f package-lock.json; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Audit dependencies
+        if: steps.install.outcome == 'success'
+        run: npm audit --audit-level=moderate --json | tee npm-audit.json
+      - name: Check Expo compatibility and TypeScript
+        id: types
+        if: '!cancelled() && steps.install.outcome == ''success'''
+        run: |
+          npm run check
+          npm run typecheck
+      - name: Export Android and iOS JavaScript
+        id: export
+        if: '!cancelled() && steps.install.outcome == ''success'''
+        run: |
+          npx expo export --platform android --output-dir dist/android
+          npx expo export --platform ios --output-dir dist/ios
+          node -e 'const fs=require("fs"),p=require("path"),z=require("zlib");function files(d){return fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(p.join(d,e.name)):[p.join(d,e.name)]);} const report={};for(const platform of ["android","ios"]){const all=files("dist/"+platform),bundles=all.filter(f=>/\.(hbc|js|bundle)$/.test(f));if(!bundles.length)throw Error("No bundle "+platform);report[platform]={export_bytes:all.reduce((n,f)=>n+fs.statSync(f).size,0),bundles:bundles.map(f=>({file:f,bytes:fs.statSync(f).size,gzip_bytes:z.gzipSync(fs.readFileSync(f)).length}))};}fs.writeFileSync("bundle-size.json",JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));'
+      - name: Compile Android debug APK (no distribution)
+        if: '!cancelled() && steps.types.outcome == ''success'' && steps.export.outcome == ''success'''
+        run: |
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleDebug --no-daemon
+          stat -c '%s bytes %n' app/build/outputs/apk/debug/app-debug.apk | tee ../apk-size.txt
+      - name: Save mobile evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-verification
+          path: |
+            mobile/package-lock.json
+            mobile/npm-audit.json
+            mobile/bundle-size.json
+            mobile/apk-size.txt
+          if-no-files-found: warn
