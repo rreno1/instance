@@ -2,14 +2,24 @@
 
 Local food ordering for pickup or delivery by the shop. Tabo does not collect payments, dispatch drivers, or change a shop’s delivery price after an order is placed.
 
-## Layout
+## Locked v1.0 architecture
 
-- `backend/`: Laravel 13 API. Controllers are grouped under `Auth`, `PublicCatalog`, `Customer`, `Seller`, and `Admin`; its models, migrations, and order service own pricing, fulfillment, and status rules. MySQL is the production target; SQLite is available for isolated development and tests.
-- `backend/resources/views/landing.blade.php`: public landing page only; CSS in `backend/public/`.
-- `backend/routes/api.php`: all HTTP routes, including the public landing and technical account-link endpoints.
-- The Laravel HTTP entry point is `backend/public/index.php`. Do not expose the repository, `backend/`, the database, or the templates as web roots.
+Keep Tabo close to a fresh Laravel installation: Laravel 13, MySQL in production (SQLite for isolated tests), and one Expo/React Native application.
 
-- `mobile/`: one Expo/React Native app for customers, stores and administrators, with role-specific workspaces. It consumes the Laravel API; no duplicated order, authorization or payment rules. See `mobile/README.md` for current scope and integration requirements.
+- `backend/database/migrations/` and `database/seeders/`: schema and seed data.
+- `backend/app/Models/`: data and relationships.
+- `backend/app/Http/Controllers/`: request validation, authorization where appropriate, transactions and business operations. Group by existing roles or related operations only.
+- `backend/app/Http/Middleware/`: authentication and access gates.
+- `backend/config/cors.php`: explicit CORS policy when consolidated; native clients use the HTTPS API with bearer tokens, not browser sessions.
+- `backend/routes/api.php`: the only application route file. Keep existing paths and API contracts, including the landing page and technical account-link handoffs.
+- `backend/resources/views/landing.blade.php`: public landing page only; CSS in `backend/public/`. Serve only `backend/public/` as the web root.
+- `mobile/`: one Expo app with customer, store and admin workspaces. Consume Laravel APIs; never duplicate authoritative pricing, fulfillment, payment, status or access rules.
+
+Request flow: mobile → API routes → middleware → controllers → models/database → JSON response.
+
+No service layer, repository pattern, redundant abstractions, additional application route files, starter kits or separate operational web frontend. Retain necessary Laravel infrastructure, security, notifications, migrations and tests. Do not add features or change the existing business rules during structural cleanup.
+
+**Consolidation status:** The current source still contains seven legacy classes under `app/Services/` and lacks an explicit `config/cors.php`. These are outstanding cleanup items, not approved architectural exceptions. Consolidate required logic into controllers/models, update every reference, and verify the existing workflows before deleting the legacy classes. Do not remove applied migrations or change existing data.
 
 ## v1.0 release direction
 
