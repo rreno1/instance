@@ -67,8 +67,8 @@ export function useCustomerState(){
         if(storedToken){
           try{
             const result=await request<{user:User|null}>('/api/v1/session',storedToken);
-            if(result.user?.role==='customer'&&result.user.email_verified){
-              const data=await request<{profile:Profile|null}>('/api/v1/customer/profile',storedToken);
+            if(result.user&&['customer','store'].includes(result.user.role)&&result.user.email_verified){
+              const data=result.user.role==='customer'?await request<{profile:Profile|null}>('/api/v1/customer/profile',storedToken):{profile:null};
               current={user:result.user,token:storedToken,profile:data.profile};
             }else await SecureStore.deleteItemAsync(k+'.token',options);
           }catch(e){if(e instanceof ApiError&&e.status===401)await SecureStore.deleteItemAsync(k+'.token',options);else throw e;}

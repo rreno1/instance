@@ -9,10 +9,11 @@ export async function request<T>(path:string, token?:string, method='GET', body?
   const abort = new AbortController();
   const timer = setTimeout(()=>abort.abort(), 20000);
   try {
+    const multipart=body instanceof FormData;
     const response = await fetch(apiUrl(path).toString(), {method,signal:abort.signal,headers:{
       Accept:'application/json', ...(token ? {Authorization:'Bearer '+token}:{}),
-      ...(body === undefined ? {} : {'Content-Type':'application/json'}),
-    },...(body === undefined ? {} : {body:JSON.stringify(body)})});
+      ...(body === undefined || multipart ? {} : {'Content-Type':'application/json'}),
+    },...(body === undefined ? {} : {body:multipart?body:JSON.stringify(body)})});
     if(response.status===204) return undefined as T;
     const data = await response.json().catch(()=>null);
     if (!response.ok) {

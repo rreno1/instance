@@ -75,7 +75,7 @@ function OrderDetail({order,token,back,onChat,onChanged,loading,error}:{order:Or
   </ScrollView></View>;
 }
 
-function Conversation({thread,token,back}:{thread:Thread;token:string;back:()=>void}){
+export function Conversation({thread,token,back}:{thread:Thread;token:string;back:()=>void}){
   const [rows,setRows]=useState<ChatMessage[]>([]),[cursor,setCursor]=useState<number|null>(null),[canSend,setCanSend]=useState(false),[draft,setDraft]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(false),[sending,setSending]=useState(false);
   const alive=useRef(true),gate=useRef(false),sendGate=useRef(false),scroll=useRef<ScrollView>(null);
   const path='/api/v1/orders/'+thread.order_id+'/messages';

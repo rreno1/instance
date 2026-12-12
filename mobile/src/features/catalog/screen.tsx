@@ -12,6 +12,7 @@ import type {Product, Shop} from './types';
 import type {Basket,Payment,Method,Session,Pending} from '../customer/types';
 import {CustomerAccount} from '../customer/account';
 import {useCustomerState} from '../customer/state';
+import {StoreWorkspace} from '../store/workspace';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 type Tab = 'Explore' | 'Orders' | 'Messages' | 'Account';
@@ -89,7 +90,7 @@ function Choice({label,icon,selected,onPress,disabled=false}:{label:string;icon:
 }
 function Cart({basket,change,back,more,session,signIn,onSuccess,replaceBasket,pending,setPending,busy,setBusy}:{basket:Basket|null;change:(shop:Shop,p:Product,n:number)=>void;back:()=>void;more:(shop:Shop)=>void;session:Session|null;signIn:()=>void;onSuccess:()=>Promise<void>;replaceBasket:(b:Basket|null)=>void;pending:Pending|null;setPending:(p:Pending|null)=>Promise<void>;busy:boolean;setBusy:(b:boolean)=>void}) {
   const [method,setMethod]=useState<Method>(basket?.shop.offers_pickup?'pickup':'delivery');
-  const [payment,setPayment]=useState<Payment>('cash');
+  const [payment,setPayment]=useState<Payment>(basket?.shop.supports_wallet&&session?.profile?.payment_preference==='e_wallet'?'e_wallet':'cash');
   const [phone,setPhone]=useState(session?.profile?.phone??'');
   const [address,setAddress]=useState(session?.profile?.address??'');
   const [error,setError]=useState('');
@@ -102,7 +103,6 @@ function Cart({basket,change,back,more,session,signIn,onSuccess,replaceBasket,pe
     if(!basket||gate.current||!basket.lines.length)return;
     if(!session){signIn();return;}
     if(!session.profile&&!pending){signIn();return;}
-    if(!pending&&payment==='e_wallet'){setError('Wallet checkout is not open until stores can verify payments. Choose cash.');return;}
     if(pending&&pending.userId!==session.user.id){setError('Sign in with the account that submitted this order before retrying.');return;}
     if(!pending&&(phone.replace(/\D/g,'').length<7||(method==='delivery'&&address.trim().length<8))){setError('Enter a valid contact number and delivery address if required.');return;}
     gate.current=true;setBusy(true);setError('');
@@ -144,7 +144,7 @@ function Cart({basket,change,back,more,session,signIn,onSuccess,replaceBasket,pe
         <View style={s.row}><Choice label="Pickup" icon="bag-handle-outline" selected={displayedMethod==='pickup'} disabled={locked||!basket.shop.offers_pickup} onPress={()=>setMethod('pickup')}/><Choice label="Delivery" icon="bicycle-outline" selected={displayedMethod==='delivery'} disabled={locked||!basket.shop.offers_delivery} onPress={()=>setMethod('delivery')}/></View>
         <Text style={s.label}>Payment method</Text>
         <View style={s.row}><Choice label="Cash" icon="cash-outline" selected={displayedPayment==='cash'} disabled={locked} onPress={()=>setPayment('cash')}/>{basket.shop.supports_wallet&&<Choice label="E-wallet" icon="wallet-outline" selected={displayedPayment==='e_wallet'} disabled={locked} onPress={()=>setPayment('e_wallet')}/>}</View>
-        {displayedPayment==='e_wallet'&&<Text style={s.muted}>Wallet checkout will open when store-side payment verification is ready. Choose cash for now.</Text>}
+        {displayedPayment==='e_wallet'&&<Text style={s.muted}>Pay only after the store accepts your order. The store verifies your transfer.</Text>}
         {session&&!pending&&<><Field label="Contact number" value={phone} onChange={setPhone} phone placeholder="09…"/>{method==='delivery'&&<Field label="Delivery address" value={address} onChange={setAddress}/>}</>}
         <View style={s.divider}/><View style={s.between}><Text style={s.muted}>Subtotal</Text><Text style={s.price}>{formatMoney(subtotal(basket))}</Text></View>
         {displayedMethod==='delivery'&&<View style={s.between}><Text style={s.muted}>Delivery fee</Text><Text style={s.price}>{formatMoney(fee)}</Text></View>}
@@ -154,16 +154,16 @@ function Cart({basket,change,back,more,session,signIn,onSuccess,replaceBasket,pe
         {pending&&session&&<Pressable onPress={signIn} disabled={busy} style={s.linkButton}><Text style={s.link}>Account / sign in again</Text></Pressable>}
       </>}
     </ScrollView>
-    {basket&&<View style={s.bottom}><Primary disabled={busy||(!pending&&payment==='e_wallet')} label={busy?'Checking order…':!session?'Sign in to place order':!session.profile&&!pending?'Complete your profile':pending?'Retry same order':'Place order'} onPress={()=>void place()}/></View>}
+    {basket&&<View style={s.bottom}><Primary disabled={busy} label={busy?'Checking order…':!session?'Sign in to place order':!session.profile&&!pending?'Complete your profile':pending?'Retry same order':'Place order'} onPress={()=>void place()}/></View>}
   </KeyboardAvoidingView>;
 }
 export function CatalogScreen() {
   const [tab,setTab]=useState<Tab>('Explore'),[shop,setShop]=useState<Shop|null>(null),[cart,setCart]=useState(false),[returnCart,setReturnCart]=useState(false),[busy,setBusy]=useState(false);
   const {basket,setBasket,session,setSession,pending,persistPending,finishOrder,ready,storageError,retry,signOut}=useCustomerState();
   const openedRecovery=useRef(false);
-  useEffect(()=>{if(ready&&!openedRecovery.current){openedRecovery.current=true;if(pending)setCart(true);}},[ready,pending]);
+  useEffect(()=>{if(ready&&!openedRecovery.current){openedRecovery.current=true;if(pending&&session?.user.role!=='store')setCart(true);}},[ready,pending,session?.user.role]);
   function back(){if(busy)return;if(cart){setCart(false);return;}if(shop){setShop(null);return;}setTab('Explore');}
-  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(cart||shop||tab!=='Explore'){back();return true;}return false;});return()=>sub.remove();},[cart,shop,tab,busy]);
+  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(session?.user.role==='store')return false;if(cart||shop||tab!=='Explore'){back();return true;}return false;});return()=>sub.remove();},[cart,shop,tab,busy,session?.user.role]);
   function openStore(value:Shop){setShop(value);setCart(false);setTab('Explore');}
   function signIn(){setReturnCart(cart);setCart(false);setShop(null);setTab('Account');}
   function change(owner:Shop,product:Product,quantity:number){
@@ -181,6 +181,7 @@ export function CatalogScreen() {
     });
   }
   if(!ready)return <View style={[s.fill,s.list]}><Text style={s.heading}>tabo.</Text>{storageError?<><Text accessibilityRole="alert" style={s.muted}>{storageError}</Text><Primary label="Try again" onPress={retry}/></>:<ActivityIndicator color={c.brand}/>}</View>;
+  if(session?.user.role==='store')return <StoreWorkspace key={session.user.id} session={session} onSignOut={signOut}/>;
   if(cart)return <Cart key={session?.user.id??'guest'} basket={basket} change={change} back={back} more={openStore} session={session} signIn={signIn} onSuccess={async()=>{await finishOrder();setCart(false);setShop(null);setTab('Orders');Alert.alert('Order placed','Your store will review the order.');}} replaceBasket={setBasket} pending={pending} setPending={persistPending} busy={busy} setBusy={setBusy}/>;
   if(shop&&tab==='Explore')return <StoreMenu key={shop.id} shop={shop} basket={basket} change={change} back={back} openCart={()=>setCart(true)} locked={busy||!!pending}/>;
   return <View style={s.fill}>
