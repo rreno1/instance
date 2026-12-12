@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: tabo-verification-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   backend:
@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
+        shell: bash
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
@@ -33,13 +34,14 @@ jobs:
         run: |
           composer validate --no-check-publish
           composer install --no-interaction --prefer-dist --no-progress
+          test -f .env || cp .env.example .env
       - name: PHP syntax
         run: find app bootstrap config database routes tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Dependency vulnerability audit
         run: composer audit --locked --format=json | tee composer-audit.json
       - name: Laravel regression suite
         if: success() || failure()
-        run: php artisan test --log-junit ../backend-tests.xml
+        run: php artisan test --display-warnings --fail-on-warning --log-junit ../backend-tests.xml
       - name: Isolated HTTP smoke test
         if: success() || failure()
         run: |
@@ -70,6 +72,7 @@ jobs:
     timeout-minutes: 40
     defaults:
       run:
+        shell: bash
         working-directory: mobile
     env:
       CI: 'true'
