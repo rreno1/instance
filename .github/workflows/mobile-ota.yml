@@ -55,7 +55,7 @@ jobs:
           npx --yes expo-doctor
       - name: Publish compatible update only after native rollout is approved
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.TABO_EXPO_TOKEN }}
           CHANNEL: ${{ inputs.channel }}
           PLATFORM: ${{ inputs.platform }}
           MESSAGE: ${{ inputs.message }}

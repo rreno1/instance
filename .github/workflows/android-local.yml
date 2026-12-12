@@ -39,10 +39,10 @@ jobs:
           java-version: '17'
       - name: Validate dedicated Tabo release configuration
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.TABO_EXPO_TOKEN }}
           TRUSTED_SIGNER: ${{ vars.TABO_ANDROID_SIGNER_SHA256 }}
         run: |
-          test -n "$EXPO_TOKEN" || { echo "Missing EXPO_TOKEN"; exit 1; }
+          test -n "$EXPO_TOKEN" || { echo "Missing TABO_EXPO_TOKEN"; exit 1; }
           node - <<'JS'
           const assert=require('node:assert/strict');
           assert.match(process.env.TABO_EXPO_PROJECT_ID||'',/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i);
@@ -131,7 +131,7 @@ jobs:
       - name: Build signed APK locally (no Expo cloud build)
         timeout-minutes: 85
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.TABO_EXPO_TOKEN }}
           EAS_LOCAL_BUILD_ARTIFACTS_DIR: ${{ runner.temp }}/tabo-local-artifacts
           EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/tabo-local-work
           GRADLE_OPTS: -Dorg.gradle.daemon=false
