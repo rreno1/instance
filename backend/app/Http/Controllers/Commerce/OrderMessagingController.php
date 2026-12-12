@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Commerce;
 
-use App\Services\OrderMessages;
+use App\Models\OrderMessage;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\JsonResponse;
@@ -68,14 +68,14 @@ final class OrderMessagingController
         ]);
     }
 
-    public function store(Request $request, int $order, OrderMessages $messages): JsonResponse
+    public function store(Request $request, int $order): JsonResponse
     {
-        return DB::transaction(function () use ($request, $order, $messages): JsonResponse {
+        return DB::transaction(function () use ($request, $order): JsonResponse {
             $participant = $this->order($request, $order, true);
             abort_unless($participant->shop_status === 'approved' && $participant->status !== 'rejected', 409, 'This conversation is read only.');
             $input = $request->validate(['body' => 'required|string|max:2000']);
             $user = $request->user()->id;
-            $row = $messages->append($order, $user, $input['body']);
+            $row = OrderMessage::appendForOrder($order, $user, $input['body']);
 
             return $this->json(['message' => $this->message((object) $row, $user)], 201);
         }, 3);

@@ -1,17 +1,18 @@
 <?php
 
-namespace App\Services;
+namespace App\Models;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
-final class OrderMessages
+final class OrderMessage extends Model
 {
     /**
      * Call inside the transaction that authorizes and locks this specific order.
      * Keep the inbox pointer and the private message in the same transaction.
      */
-    public function append(int $order, int $sender, string $body, bool $notice = false): array
+    public static function appendForOrder(int $order, int $sender, string $body, bool $notice = false): array
     {
         if (DB::transactionLevel() === 0) {
             throw new LogicException('Order messages must be written in an order transaction.');

@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers\Customer;
 
-use App\Services\Orders;
+use App\Models\Order;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -10,12 +11,12 @@ use Illuminate\Validation\ValidationException;
 
 final class OrderController
 {
-    public function index(Request $request, Orders $orders): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        return response()->json(['orders' => $orders->listing($request->user()->id, false)])->header('Cache-Control', 'private, no-store');
+        return response()->json(['orders' => Order::listing($request->user()->id, false)])->header('Cache-Control', 'private, no-store');
     }
 
-    public function store(Request $request, Orders $orders): JsonResponse
+    public function store(Request $request): JsonResponse
     {
         $input = $request->validate([
             'shop_id' => ['required', 'integer', 'min:1'],
@@ -35,8 +36,87 @@ final class OrderController
             throw ValidationException::withMessages(['phone' => 'Enter a contact phone number with at least seven digits.']);
         }
 
-        [$receipt, $created] = $orders->place($request->user()->id, $input);
+        [$receipt, $created] = $this->place($request->user()->id, $input);
 
         return response()->json($receipt, $created ? 201 : 200);
+    }
+
+    private function place(int $buyer, array $input): array
+    {
+        $input['shop_id'] = (int) $input['shop_id'];
+        $input['items'] = array_map(fn ($line) => ['id' => (int) $line['id'], 'quantity' => (int) $line['quantity']], $input['items']);
+        usort($input['items'], fn ($a, $b) => $a['id'] <=> $b['id']);
+        $input['delivery_address'] = $input['method'] === 'delivery' ? $input['delivery_address'] : null;
+        $input['note'] ??= null;
+        $input['request_id'] = strtolower($input['request_id']);
+        $hashInput = [
+            $input['shop_id'], $input['method'], $input['items'], $input['phone'],
+            $input['delivery_address'], $input['note'],
+        ];
+        if (isset($input['payment_method'])) {
+            $hashInput[] = $input['payment_method'];
+        }
+        $hash = hash('sha256', json_encode($hashInput, JSON_THROW_ON_ERROR));
+
+        return DB::transaction(function () use ($buyer, $input, $hash): array {
+            DB::table('users')->where('id', $buyer)->lockForUpdate()->first();
+            $old = DB::table('orders')->where('buyer_id', $buyer)->where('request_id', $input['request_id'])->first();
+            if ($old) {
+                abort_unless(hash_equals($old->request_hash, $hash), 409, 'That request ID belongs to a different order.');
+
+                return [Order::receipt($old), false];
+            }
+
+            $shop = DB::table('shops')->where('id', $input['shop_id'])->lockForUpdate()->first();
+            if (! $shop || $shop->status !== 'approved' || ! $shop->onboarded_at || ! $shop->is_open || (int) $shop->owner_id === $buyer) {
+                throw ValidationException::withMessages(['shop_id' => 'This shop is not accepting orders.']);
+            }
+            $delivery = $input['method'] === 'delivery';
+            if ($delivery ? ! $shop->offers_delivery : ! $shop->offers_pickup) {
+                throw ValidationException::withMessages(['method' => 'This shop does not offer that fulfillment method.']);
+            }
+
+            $menu = DB::table('menu_items')->where('shop_id', $shop->id)
+                ->where('is_available', true)->whereIn('id', array_column($input['items'], 'id'))
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $lines = [];
+            $subtotal = 0;
+            foreach ($input['items'] as $entry) {
+                $item = $menu->get($entry['id']);
+                if (! $item) {
+                    throw ValidationException::withMessages(['items' => 'Some items are unavailable at this shop.']);
+                }
+                $subtotal += $item->price_cents * $entry['quantity'];
+                $lines[] = ['menu_item_id' => $item->id, 'item_name' => $item->name,
+                    'unit_price_cents' => $item->price_cents, 'quantity' => $entry['quantity']];
+            }
+            $preference = DB::table('customer_profiles')->where('customer_id', $buyer)->value('payment_preference');
+            abort_unless(in_array($preference, ['cash', 'e_wallet'], true), 403, 'Complete customer onboarding first.');
+            $payment = $input['payment_method'] ?? ($shop->wallet_qr_path ? $preference : 'cash');
+            if ($payment === 'e_wallet' && ! $shop->wallet_qr_path) {
+                throw ValidationException::withMessages(['payment_method' => 'This store takes cash only.']);
+            }
+            $fee = $delivery ? $shop->delivery_fee_cents : 0;
+            // The reviewed amount must match the authoritative locked catalog.
+            if (isset($input['expected_total_cents']) && (int) $input['expected_total_cents'] !== $subtotal + $fee) {
+                throw ValidationException::withMessages([
+                    'expected_total_cents' => 'The order total changed. Review the updated cart before ordering.',
+                ]);
+            }
+            $id = DB::table('orders')->insertGetId([
+                'buyer_id' => $buyer, 'shop_id' => $shop->id, 'shop_name' => $shop->name,
+                'request_id' => $input['request_id'], 'request_hash' => $hash,
+                'method' => $input['method'], 'phone' => $input['phone'], 'payment_preference' => $payment,
+                'delivery_address' => $input['delivery_address'], 'note' => $input['note'],
+                'wallet_qr_path' => $payment === 'e_wallet' ? $shop->wallet_qr_path : null,
+                'wallet_payment_status' => $payment === 'e_wallet' ? 'unpaid' : null,
+                'pickup_address' => $delivery ? null : $shop->pickup_address,
+                'subtotal_cents' => $subtotal, 'delivery_fee_cents' => $fee,
+                'total_cents' => $subtotal + $fee, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('order_items')->insert(array_map(fn ($line) => ['order_id' => $id] + $line, $lines));
+
+            return [Order::receipt(DB::table('orders')->find($id)), true];
+        }, 3);
     }
 }

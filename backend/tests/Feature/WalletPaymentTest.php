@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CustomerProfile;
 use App\Models\User;
-use App\Services\WalletQr;
+use App\Http\Controllers\Commerce\WalletPaymentController;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -131,7 +131,7 @@ final class WalletPaymentTest extends TestCase
     {
         $payload = '00020101021126210017ph.test.synthetic5303608'.$amount.'5802PH59'.sprintf('%02d', strlen($name)).$name.'6004TEST6304';
         // Only synthetic IDs, no wallet or payment provider.
-        $expected = (new \ReflectionMethod(WalletQr::class, 'crc'))->invoke(new WalletQr, $payload);
+        $expected = (new \ReflectionMethod(WalletPaymentController::class, 'crc'))->invoke(null, $payload);
         $png = (new QRCode(new QROptions(['outputType' => QRCode::OUTPUT_IMAGE_PNG, 'outputBase64' => false])))->render($payload.$expected);
 
         return UploadedFile::fake()->createWithContent('wallet.png', $png);

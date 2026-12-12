@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Models\User;
-use App\Services\AccountSettings;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,8 +18,8 @@ final class PasswordResetController
 {
     public function store(Request $request): JsonResponse
     {
-        abort_unless(AccountSettings::mailReady(), 503, 'Email delivery is not available yet.');
-        AccountSettings::normalizeEmail($request);
+        abort_unless(User::mailReady(), 503, 'Email delivery is not available yet.');
+        User::normalizeEmail($request);
         $input = $request->validate(['email' => ['required', 'email', 'max:254']]);
 
         try {
@@ -36,11 +35,11 @@ final class PasswordResetController
 
     public function update(Request $request): JsonResponse
     {
-        AccountSettings::normalizeEmail($request);
+        User::normalizeEmail($request);
         $input = $request->validate([
             'email' => ['required', 'email', 'max:254'],
             'token' => ['required', 'string', 'max:255'],
-            'password' => AccountSettings::newPasswordRules(),
+            'password' => User::newPasswordRules(),
             'password_confirmation' => ['sometimes', 'required', 'same:password'],
         ]);
 

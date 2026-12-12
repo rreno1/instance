@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Services\AccountSettings;
-use App\Services\StoreApplications;
+use App\Models\Shop;
+use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,13 +14,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class StoreApplicationController
 {
-    public function invite(Request $request, StoreApplications $stores): JsonResponse
+    public function invite(Request $request): JsonResponse
     {
         $this->authorizeAdmin($request);
-        AccountSettings::normalizeEmail($request);
+        User::normalizeEmail($request);
         $input = $request->validate(['email' => ['required', 'email', 'max:254', 'unique:users,email']]);
 
-        return response()->json($stores->invite($request->user(), $input['email']), 201)
+        return response()->json($this->createInvitation($request->user(), $input['email']), 201)
             ->header('Cache-Control', 'no-store');
     }
 
@@ -52,14 +52,14 @@ final class StoreApplicationController
         ]);
     }
 
-    public function status(Request $request, int $shop, StoreApplications $stores): JsonResponse
+    public function status(Request $request, int $shop): JsonResponse
     {
         $this->authorizeAdmin($request);
         $input = $request->validate([
             'status' => ['required', Rule::in(['approved', 'rejected', 'suspended'])],
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
-        $stores->decide($request->user(), $shop, $input['status'], $input['reason'] ?? null);
+        $this->decide($request->user(), $shop, $input['status'], $input['reason'] ?? null);
 
         return response()->json(['shop' => $this->present($this->applications()->where('shops.id', $shop)->first())])
             ->header('Cache-Control', 'no-store');
@@ -90,5 +90,51 @@ final class StoreApplicationController
                 'email' => $shop->owner_email, 'email_verified_at' => $shop->email_verified_at,
             ],
         ];
+    }
+
+    private function createInvitation(User $admin, string $email): array
+    {
+        $token = bin2hex(random_bytes(32));
+        $expires = now()->addDays(3);
+        DB::table('store_invitations')->insert([
+            'email' => $email,
+            'token_digest' => hash('sha256', $token),
+            'created_by' => $admin->id,
+            'created_at' => now(),
+            'expires_at' => $expires,
+        ]);
+
+        return [
+            'url' => rtrim(config('app.url'), '/').'/store/register#token='.$token,
+            'expires_at' => $expires->toISOString(),
+        ];
+    }
+
+    private function decide(User $admin, int $shopId, string $status, ?string $reason): object
+    {
+        return DB::transaction(function () use ($admin, $shopId, $status, $reason): object {
+            $shop = DB::table('shops')->where('id', $shopId)->lockForUpdate()->first();
+            abort_unless($shop, 404);
+            $owner = User::query()->find($shop->owner_id);
+            $valid = match ($status) {
+                'approved', 'rejected' => $shop->status === 'pending'
+                    && $owner?->role === 'store'
+                    && $owner->hasVerifiedEmail()
+                    && $shop->business_document_path !== null,
+                'suspended' => $shop->status === 'approved',
+                default => false,
+            };
+            abort_unless($valid, 409, 'This action is not available for the store’s current status.');
+
+            DB::table('shops')->where('id', $shopId)->update([
+                'status' => $status,
+                'is_open' => false,
+                'decision_reason' => $reason,
+                'updated_at' => now(),
+            ]);
+            Shop::audit($shopId, $admin, $status, $shop->status, $status, $reason);
+
+            return DB::table('shops')->find($shopId);
+        }, 3);
     }
 }

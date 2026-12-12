@@ -17,22 +17,14 @@ use App\Http\Controllers\Seller\StoreApplicationController as SellerStoreApplica
 use App\Http\Controllers\Seller\StoreReviewController;
 use App\Http\Middleware\EnsureCustomerOnboarded;
 use App\Http\Middleware\EnsureStoreWorkspace;
-use App\Services\AccountSettings;
-use Illuminate\Http\Request;
+use App\Http\Controllers\LandingController;
 use Illuminate\Support\Facades\Route;
 
 // Public landing and technical account link handoffs, not browser workspaces.
-$landing = static function (?string $handoff = null) {
-    return response()->view('landing', ['handoff' => $handoff])
-        ->header('Cache-Control', $handoff ? 'no-store' : 'public, max-age=300')
-        ->header('Content-Security-Policy', "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-        ->header('X-Content-Type-Options', 'nosniff')
-        ->header('Referrer-Policy', 'no-referrer');
-};
-Route::get('/', fn () => $landing())->name('home');
-Route::get('/landing', fn () => redirect('/', 301));
-Route::get('/auth/reset-password', fn () => $landing('reset'));
-Route::get('/store/register', fn () => $landing('invite'));
+Route::get('/', [LandingController::class, 'home'])->name('home');
+Route::get('/landing', [LandingController::class, 'redirect']);
+Route::get('/auth/reset-password', [LandingController::class, 'reset']);
+Route::get('/store/register', [LandingController::class, 'invitation']);
 
 Route::prefix('api/v1/catalog')->middleware('throttle:120,1,tabo-catalog')->group(function (): void {
     Route::get('/', [CatalogController::class, 'index']);
@@ -40,10 +32,7 @@ Route::prefix('api/v1/catalog')->middleware('throttle:120,1,tabo-catalog')->grou
 });
 
 Route::prefix('api/v1')->middleware('throttle:120,1')->group(function (): void {
-    Route::get('session', function (Request $request) {
-        return response()->json(['user' => AccountSettings::sessionUser($request->user())])
-            ->header('Cache-Control', 'no-store');
-    });
+    Route::get('session', [AuthenticatedSessionController::class, 'show']);
 
     Route::prefix('auth')->group(function (): void {
         Route::post('register', [RegisteredUserController::class, 'store'])->middleware('throttle:5,1,register');

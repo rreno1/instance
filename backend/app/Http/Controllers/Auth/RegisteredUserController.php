@@ -3,22 +3,20 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Models\User;
-use App\Services\AccountSettings;
-use App\Services\EmailVerificationCodes;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 final class RegisteredUserController
 {
-    public function store(Request $request, EmailVerificationCodes $codes): JsonResponse
+    public function store(Request $request): JsonResponse
     {
-        abort_unless(AccountSettings::mailReady(), 503, 'Email delivery is not available yet.');
-        AccountSettings::normalizeEmail($request);
+        abort_unless(User::mailReady(), 503, 'Email delivery is not available yet.');
+        User::normalizeEmail($request);
         $input = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:254'],
-            'password' => AccountSettings::newPasswordRules(),
+            'password' => User::newPasswordRules(),
             'password_confirmation' => ['sometimes', 'required', 'same:password'],
         ]);
 
@@ -39,7 +37,7 @@ final class RegisteredUserController
             }
             throw $error;
         }
-        $codes->send($user);
+        User::sendVerificationCode($user);
 
         return $response;
     }

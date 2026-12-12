@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Models\User;
-use App\Services\AccountSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,7 +14,7 @@ final class AuthenticatedSessionController
 {
     public function store(Request $request): JsonResponse
     {
-        AccountSettings::normalizeEmail($request);
+        User::normalizeEmail($request);
         $credentials = $request->validate([
             'email' => ['required', 'email', 'max:254'],
             'password' => ['required', 'string', 'max:128'],
@@ -24,7 +23,7 @@ final class AuthenticatedSessionController
         return DB::transaction(function () use ($credentials): JsonResponse {
             $user = User::query()->where('email', $credentials['email'])->lockForUpdate()->first();
             if (! $user || str_contains($credentials['password'], chr(0))
-                || AccountSettings::tooLongForBcrypt($credentials['password'])
+                || User::tooLongForBcrypt($credentials['password'])
                 || ! Hash::check($credentials['password'], $user->password)) {
                 throw ValidationException::withMessages(['email' => 'The email or password is incorrect.']);
             }
@@ -45,7 +44,7 @@ final class AuthenticatedSessionController
             ]);
 
             return response()->json([
-                'user' => AccountSettings::sessionUser($user),
+                'user' => User::sessionUser($user),
                 'token' => $token,
                 'token_type' => 'Bearer',
                 'expires_at' => $expires->toIso8601String(),
@@ -60,5 +59,11 @@ final class AuthenticatedSessionController
         Auth::guard()->forgetUser();
 
         return response()->json(['message' => 'Signed out.'])->header('Cache-Control', 'no-store');
+    }
+
+    public function show(Request $request): JsonResponse
+    {
+        return response()->json(['user' => User::sessionUser($request->user())])
+            ->header('Cache-Control', 'no-store');
     }
 }
