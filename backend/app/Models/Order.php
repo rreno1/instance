@@ -9,9 +9,17 @@ final class Order extends Model
 {
     public static function listing(int $user, bool $seller): array
     {
-        $query = DB::table('orders');
+        $query = DB::table('orders')->select([
+            'id', 'shop_id', 'shop_name', 'status', 'method', 'currency', 'created_at',
+            'payment_preference', 'delivery_address', 'pickup_address', 'subtotal_cents',
+            'delivery_fee_cents', 'total_cents', 'wallet_payment_status', 'wallet_reference',
+            'wallet_qr_path', 'wallet_report_version',
+        ]);
         if ($seller) {
-            $shop = DB::table('shops')->where('owner_id', $user)->first();
+            $query->addSelect(['phone', 'note']);
+        }
+        if ($seller) {
+            $shop = DB::table('shops')->where('owner_id', $user)->first(['id']);
             if (! $shop) {
                 return [];
             }
@@ -39,11 +47,12 @@ final class Order extends Model
         if ($orders->isEmpty()) {
             return [];
         }
-        $activeShops = DB::table('shops')->whereIn('id', $orders->pluck('shop_id'))->where('status', 'approved')->pluck('id', 'id');
-        $items = DB::table('order_items')->whereIn('order_id', $orders->pluck('id'))
+        $orderIds = $orders->pluck('id');
+        $activeShops = $seller ? collect() : DB::table('shops')->whereIn('id', $orders->pluck('shop_id')->unique())->where('status', 'approved')->pluck('id', 'id');
+        $items = DB::table('order_items')->whereIn('order_id', $orderIds)
             ->get(['order_id', 'menu_item_id', 'item_name', 'quantity', 'unit_price_cents'])->groupBy('order_id');
 
-        $reviewed = DB::table('store_reviews')->whereIn('order_id', $orders->pluck('id'))->pluck('id', 'order_id');
+        $reviewed = DB::table('store_reviews')->whereIn('order_id', $orderIds)->pluck('id', 'order_id');
 
         return $orders->map(function ($order) use ($seller, $items, $reviewed, $activeShops): array {
             $result = self::receipt($order) + [

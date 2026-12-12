@@ -30,3 +30,7 @@ Use Node 22 and the Expo SDK 55-compatible dependency set. Install dependencies,
 - `src/features/admin/`: administrator overview, store review, user listing, invitations, audit and private document viewer.
 
 Android backup is disabled in the native configuration. The app overlays its content while backgrounded and closes private document viewers; verify actual native app-switcher behavior on Android/iOS. These are not guarantees against screenshots on a compromised device.
+
+## Performance pass
+
+Active store refreshes request the menu only on the Menu tab. The seller shop response includes its public cover URL, avoiding a separate application-status request for active stores; denied access falls back to the existing application-status endpoint. Opening ordinary detail screens uses already-loaded data; mutations and explicit refresh still revalidate with Laravel. The product list uses native virtualization. Independent local restore reads run concurrently. These are source-level improvements; measure actual startup, rendering, bundle size and production response latency in a native build before release.

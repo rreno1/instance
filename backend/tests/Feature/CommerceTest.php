@@ -60,6 +60,8 @@ final class CommerceTest extends TestCase
         $item = $this->postJson('/api/v1/seller/menu', [
             'name' => 'Rice', 'price_cents' => 12500, 'is_available' => true,
         ])->assertCreated()->json('item.id');
+        $this->getJson('/api/v1/seller/shop?include_menu=0')->assertOk()->assertJsonCount(0, 'items')->assertJsonPath('shop.id', $shop)->assertJsonMissingPath('shop.cover_image_path');
+        $this->getJson('/api/v1/seller/shop')->assertOk()->assertJsonPath('items.0.id', $item);
         $this->patchJson('/api/v1/seller/menu/'.$item, ['is_available' => false])->assertOk()
             ->assertJsonPath('item.name', 'Rice')->assertJsonPath('item.price_cents', 12500);
         $this->patchJson('/api/v1/seller/menu/'.$item, ['is_available' => true])->assertOk();

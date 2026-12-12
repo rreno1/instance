@@ -10,18 +10,22 @@ use Illuminate\Validation\ValidationException;
 final class ShopController
 {
     private const SETTINGS = ['id', 'name', 'description', 'status', 'offers_pickup', 'offers_delivery',
-        'delivery_fee_cents', 'is_open', 'pickup_address', 'contact_phone', 'wallet_qr_path'];
+        'delivery_fee_cents', 'is_open', 'pickup_address', 'contact_phone', 'wallet_qr_path', 'cover_image_path'];
 
     public function show(Request $request): JsonResponse
     {
+        $input = $request->validate(['include_menu' => ['sometimes', 'boolean']]);
         $shop = $this->shop($request->user()->id);
 
         $shop->has_wallet_qr = $shop->wallet_qr_path !== null;
-        unset($shop->wallet_qr_path);
+        $shop->cover_image_url = $shop->cover_image_path ? '/api/v1/store-images/'.$shop->id.'/cover' : null;
+        unset($shop->wallet_qr_path, $shop->cover_image_path);
 
         return response()->json([
             'shop' => $shop,
-            'items' => DB::table('menu_items')->where('shop_id', $shop->id)->orderBy('name')->get(),
+            'items' => ($input['include_menu'] ?? true)
+                ? DB::table('menu_items')->where('shop_id', $shop->id)->orderBy('name')->get()
+                : [],
         ])->header('Cache-Control', 'private, no-store');
     }
 

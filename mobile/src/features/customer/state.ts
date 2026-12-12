@@ -59,10 +59,8 @@ export function useCustomerState(){
     async function restore(){
       try{
         const k=await prefix();key.current=k;
-        const journal=await readJournal(k+'.pending');
-        const raw=await AsyncStorage.getItem(k+'.cart');
+        const [journal,raw,storedToken]=await Promise.all([readJournal(k+'.pending'),AsyncStorage.getItem(k+'.cart'),SecureStore.getItemAsync(k+'.token',options)]);
         const saved=journal?.basket??(raw?JSON.parse(raw) as Basket:null);
-        const storedToken=await SecureStore.getItemAsync(k+'.token',options);
         let current:Session|null=null;
         if(storedToken){
           try{
@@ -90,7 +88,7 @@ export function useCustomerState(){
   },[changeStoredToken]);
   useEffect(()=>{if(ready&&!pending)void saveCart(basket).catch(()=>{setStorageError('Could not save your cart on this device. Try again before continuing.');setReady(false);});},[basket,pending,ready,saveCart]);
   async function setSession(next:Session){
-    await changeStoredToken(next.token);
+    if(token.current!==next.token)await changeStoredToken(next.token);
     token.current=next.token;setSessionValue(next);
   }
   async function signOut(){

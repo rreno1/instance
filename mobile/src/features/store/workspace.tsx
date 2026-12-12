@@ -1,5 +1,5 @@
-import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,BackHandler,Image,Pressable,RefreshControl,ScrollView,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {ActivityIndicator,Alert,BackHandler,FlatList,Image,Pressable,RefreshControl,ScrollView,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import {apiUrl} from '../../core/api/url';
@@ -88,20 +88,32 @@ export function StoreWorkspace({session,onSignOut}:{session:Session;onSignOut:()
  const token=session.token;
  const [tab,setTab]=useState<Tab>('Orders'),[page,setPage]=useState<Page|null>(null),[shop,setShop]=useState<Shop|null>(null),[application,setApplication]=useState<Shop|null>(null),[items,setItems]=useState<Product[]>([]),[orders,setOrders]=useState<Order[]>([]),[threads,setThreads]=useState<Thread[]>([]),[cursor,setCursor]=useState<number|null>(null),[reviews,setReviews]=useState<Review[]>([]),[orderId,setOrderId]=useState<number|null>(null),[product,setProduct]=useState<Product|null>(null),[chat,setChat]=useState<Thread|null>(null),[filter,setFilter]=useState<'New'|'Active'|'History'>('New'),[query,setQuery]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[initialized,setInitialized]=useState(false);
  const gate=useRef(false),alive=useRef(true),refreshQueued=useRef(false),latestLoad=useRef<((before?:number)=>Promise<void>)|null>(null);
+ const reviewing=page==='reviews';
+ const filteredItems=useMemo(()=>{const term=query.trim().toLowerCase();return term?items.filter(i=>(i.name+' '+(i.description??'')).toLowerCase().includes(term)):items;},[items,query]);
  const load=useCallback(async(before?:number)=>{
  if(gate.current){if(before===undefined)refreshQueued.current=true;return;}gate.current=true;setLoading(true);setError('');
  try{
- const a=await request<{shop:Shop}>('/api/v1/store/application',token);
- if(!alive.current)return;setApplication(a.shop);
- if(a.shop.status!=='approved'||!a.shop.onboarded_at){setShop(null);setOrders([]);setItems([]);setThreads([]);setReviews([]);setPage(null);setChat(null);setInitialized(true);return;}
- const r=await request<{shop:Shop;items:Product[]}>('/api/v1/seller/shop',token);if(!alive.current)return;setShop({...r.shop,cover_image_url:a.shop.cover_image_url});setItems(r.items);
+ let r:{shop:Shop;items:Product[]};
+ try{
+   r=await request<{shop:Shop;items:Product[]}>('/api/v1/seller/shop?include_menu='+(tab==='Menu'?'1':'0'),token);
+ }catch(e){
+   if(!(e instanceof ApiError&&e.status===403))throw e;
+   const a=await request<{shop:Shop}>('/api/v1/store/application',token);
+   if(!alive.current)return;
+   setApplication(a.shop);
+   setShop(null);setOrders([]);setItems([]);setThreads([]);setReviews([]);setPage(null);setChat(null);setInitialized(true);
+   return;
+ }
+ if(!alive.current)return;
+ setApplication(null);setShop(r.shop);
+ if(tab==='Menu')setItems(r.items);
  if(tab==='Orders'){const d=await request<{orders:Order[]}>('/api/v1/seller/orders',token);if(alive.current)setOrders(d.orders);}
  if(tab==='Messages'){const d=await request<{threads:Thread[];next_before:number|null}>('/api/v1/messages'+(before?'?before='+before:''),token);if(alive.current){setThreads(prev=>before?[...new Map([...prev,...d.threads].map(t=>[t.order_id,t])).values()]:d.threads);setCursor(d.next_before);}}
- if(page==='reviews'){const d=await request<{reviews:Review[]}>('/api/v1/seller/reviews',token);if(alive.current)setReviews(d.reviews);}
+ if(reviewing){const d=await request<{reviews:Review[]}>('/api/v1/seller/reviews',token);if(alive.current)setReviews(d.reviews);}
  setInitialized(true);
  }catch(e){if(alive.current){if(e instanceof ApiError&&e.status===403){setShop(null);setOrders([]);setItems([]);setThreads([]);setReviews([]);setPage(null);setChat(null);setInitialized(false);}setError(message(e));}}
  finally{gate.current=false;if(alive.current){setLoading(false);if(refreshQueued.current){refreshQueued.current=false;void latestLoad.current?.();}}}
- },[token,tab,page]);
+ },[token,tab,reviewing]);
  latestLoad.current=load;
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{void load();},[load]);
@@ -137,13 +149,17 @@ export function StoreWorkspace({session,onSignOut}:{session:Session;onSignOut:()
  return <View style={s.fill}>
  <Header title={tab} right={tab==='Orders'?<View style={s.row}><Text style={s.status}>{shop.is_open?'Open':'Closed'}</Text><Switch accessibilityLabel="Store open" value={!!shop.is_open} disabled={busy||loading} onValueChange={value=>confirm(value?'Open store':'Close store',value?'Allow customers to place orders?':'Stop accepting new orders?',()=>void mutate('/api/v1/seller/shop','PATCH',{is_open:value}))} trackColor={{true:c.brand,false:'#d8d8d8'}} thumbColor="#fff"/></View>:tab==='Menu'?<IconButton name="add" label="Add product" disabled={busy||loading} onPress={()=>{setProduct(null);setPage('product');}}/>:undefined}/>
  {tab==='Orders'&&<View style={s.filter}>{(['New','Active','History'] as const).map(t=><Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:filter===t}} onPress={()=>setFilter(t)} style={s.linkButton}><Text style={filter===t?s.status:s.muted}>{t}{t==='New'?' ('+orders.filter(o=>o.status==='placed').length+')':''}</Text></Pressable>)}</View>}
+ {tab==='Menu'?<FlatList style={s.fill} data={filteredItems} keyExtractor={i=>String(i.id)} contentContainerStyle={s.content} refreshControl={refresh} keyboardShouldPersistTaps="handled" initialNumToRender={10} maxToRenderPerBatch={8} windowSize={7}
+ ListHeaderComponent={<>{loading&&<ActivityIndicator color={c.brand}/>}<ErrorText error={error}/>{error&&<Link label="Try again" disabled={loading} onPress={()=>void load()}/>}</>}
+ ListEmptyComponent={!loading&&!error?<Text style={s.muted}>{items.length?'No matching products.':'Add your first product.'}</Text>:null}
+ renderItem={({item:i})=><View key={i.id} style={s.row}><Pressable accessibilityRole="button" accessibilityLabel={'Edit '+i.name} onPress={()=>{setProduct(i);setPage('product');}} style={[s.row,s.fill]}><Thumb/><View style={s.fill}><Text style={s.title}>{i.name}</Text><Text style={s.label}>{formatMoney(i.price_cents)}</Text><Text style={i.is_available?s.status:s.muted}>{i.is_available?'Available':'Unavailable'}</Text></View></Pressable><Switch accessibilityLabel={i.name+' availability'} value={!!i.is_available} disabled={busy||loading} onValueChange={v=>void mutate('/api/v1/seller/menu/'+i.id,'PATCH',{is_available:v})} trackColor={{true:c.brand,false:'#d8d8d8'}} thumbColor="#fff"/></View>}/>:
  <ScrollView style={s.fill} contentContainerStyle={s.content} refreshControl={refresh}>
  {loading&&<ActivityIndicator color={c.brand}/>}<ErrorText error={error}/>{error&&<Link label="Try again" disabled={loading} onPress={()=>void load()}/>}
  {tab==='Orders'&&<>{filter==='New'&&orders.some(o=>o.wallet_payment_status==='reported')&&<RowLink icon="wallet-outline" label={'Payments to verify ('+orders.filter(o=>o.wallet_payment_status==='reported').length+')'} onPress={()=>setFilter('Active')}/>} {shown.map(o=><View key={o.id} style={s.section}><Pressable accessibilityRole="button" accessibilityLabel={'Order '+o.id} onPress={()=>selectOrder(o)} style={s.between}><Text style={s.title}>#{o.id}</Text><Text style={s.muted}>{o.method==='pickup'?'Pickup':'Delivery'}</Text><Ionicons name="chevron-forward" color={c.muted} size={18}/></Pressable>{o.items.map((i,n)=><Text key={i.menu_item_id+':'+n} style={s.label}>{i.quantity} × {i.item_name}</Text>)}<Text style={s.heading}>{formatMoney(o.total_cents)}</Text>{filter!=='New'&&<Text style={s.status}>{statuses[o.status]??o.status}</Text>}{o.wallet_payment_status&&<Text style={s.muted}>{payments[o.wallet_payment_status]}</Text>}<OrderActions order={o} busy={busy||loading} onStatus={v=>transition(o,v)} onPayment={()=>selectOrder(o,'payment')}/><View style={s.divider}/></View>)}{initialized&&!loading&&!shown.length&&<Text style={s.muted}>No {filter.toLowerCase()} orders.</Text>}</>}
- {tab==='Menu'&&<>{items.filter(i=>(i.name+' '+(i.description??'')).toLowerCase().includes(query.trim().toLowerCase())).map(i=><View key={i.id} style={s.row}><Pressable accessibilityRole="button" accessibilityLabel={'Edit '+i.name} onPress={()=>{setProduct(i);setPage('product');}} style={[s.row,s.fill]}><Thumb/><View style={s.fill}><Text style={s.title}>{i.name}</Text><Text style={s.label}>{formatMoney(i.price_cents)}</Text><Text style={i.is_available?s.status:s.muted}>{i.is_available?'Available':'Unavailable'}</Text></View></Pressable><Switch accessibilityLabel={i.name+' availability'} value={!!i.is_available} disabled={busy||loading} onValueChange={v=>void mutate('/api/v1/seller/menu/'+i.id,'PATCH',{is_available:v})} trackColor={{true:c.brand,false:'#d8d8d8'}} thumbColor="#fff"/></View>)}{!loading&&!items.length&&<Text style={s.muted}>Add your first product.</Text>}</>}
+
  {tab==='Messages'&&<>{threads.map(t=><Pressable key={t.order_id} style={s.rowLink} onPress={()=>openChat(t.order_id)} accessibilityRole="button"><View style={s.avatar}><Ionicons name="person-outline" size={23} color="#829287"/></View><View style={s.fill}><Text style={s.title}>Order #{t.order_id}</Text><Text style={s.muted}>Customer conversation</Text></View>{t.unread_count>0&&<Text style={s.status}>{t.unread_count} unread</Text>}<Ionicons name="chevron-forward" size={18} color={c.muted}/></Pressable>)}{!loading&&!threads.length&&<Text style={s.muted}>No conversations yet.</Text>}{cursor!==null&&<Link label="Load more" disabled={loading} onPress={()=>void load(cursor)}/>}</>}
  {tab==='Store'&&<><View style={s.cover}><Ionicons name="storefront-outline" size={32} color="#829287"/>{shop.cover_image_url&&<Image source={{uri:apiUrl(shop.cover_image_url).toString()}} style={StyleSheet.absoluteFillObject} resizeMode="cover"/>}</View><Text style={s.heading}>{shop.name}</Text><Text style={s.status}>{shop.is_open?'Open':'Closed'} · Approved</Text><View style={s.divider}/><RowLink icon="storefront-outline" label="Store information" onPress={()=>setPage('info')}/><RowLink icon="bicycle-outline" label="Pickup and delivery" onPress={()=>setPage('fulfillment')}/><RowLink icon="wallet-outline" label="Payment settings" onPress={()=>setPage('wallet')}/><RowLink icon="star-outline" label="Customer reviews" onPress={()=>setPage('reviews')}/><RowLink icon="person-outline" label="Account" onPress={()=>setPage('account')}/><RowLink icon="log-out-outline" label="Sign out" onPress={logout}/></>}
- </ScrollView>
+ </ScrollView>}
  {tab==='Menu'&&<View style={s.bottom}><View style={s.search}><Ionicons name="search-outline" color={c.muted} size={20}/><TextInput accessibilityLabel="Search products" placeholder="Search products" placeholderTextColor={c.muted} style={[s.fill,s.searchInput]} value={query} onChangeText={setQuery}/></View></View>}
  <View style={s.nav}>{tabs.map(t=><Pressable key={t.name} accessibilityRole="tab" accessibilityState={{selected:tab===t.name}} onPress={()=>changeTab(t.name)} style={s.navItem}><Ionicons name={t.icon} color={tab===t.name?c.brand:c.muted} size={22}/><Text style={[s.navText,{color:tab===t.name?c.brand:c.muted}]}>{t.name}</Text></Pressable>)}</View>
  </View>;
