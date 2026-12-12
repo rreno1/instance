@@ -22,7 +22,9 @@ jobs:
         working-directory: mobile
     env:
       TABO_EXPO_PROJECT_ID: ${{ vars.TABO_EXPO_PROJECT_ID }}
-      EXPO_PUBLIC_API_ORIGIN: ${{ vars.TABO_API_ORIGIN }}
+      EXPO_PUBLIC_API_ORIGIN: ${{ vars.TABO_API_ORIGIN || 'https://deft-gray-finch-93.hostingersite.com' }}
+      TABO_ANDROID_VERSION_CODE: ${{ github.run_number }}
+      TABO_OTA_CHANNEL: preview
       CI: 'true'
     steps:
       - uses: actions/checkout@v4
@@ -39,13 +41,14 @@ jobs:
           java-version: '17'
       - name: Validate dedicated Tabo release configuration
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          TABO_ANDROID_KEYSTORE_BASE64: ${{ secrets.TABO_ANDROID_KEYSTORE_BASE64 }}
+          TABO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.TABO_ANDROID_KEYSTORE_PASSWORD }}
           TRUSTED_SIGNER: ${{ vars.TABO_ANDROID_SIGNER_SHA256 }}
         run: |
-          test -n "$EXPO_TOKEN" || { echo "Missing EXPO_TOKEN"; exit 1; }
+          test -n "$TABO_ANDROID_KEYSTORE_BASE64" && test -n "$TABO_ANDROID_KEYSTORE_PASSWORD" || { echo "Missing permanent Tabo Android signing key"; exit 1; }
           node - <<'JS'
           const assert=require('node:assert/strict');
-          assert.match(process.env.TABO_EXPO_PROJECT_ID||'',/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i);
+          if (process.env.TABO_EXPO_PROJECT_ID) assert.match(process.env.TABO_EXPO_PROJECT_ID,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i);
           assert.match((process.env.TRUSTED_SIGNER||'').replace(/:/g,''),/^[a-f0-9]{64}$/i);
           const u=new URL(process.env.EXPO_PUBLIC_API_ORIGIN);
           assert(u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash&&!u.hostname.endsWith('.invalid')&&u.hostname!=='localhost','Configure actual HTTPS Tabo API origin');
@@ -121,24 +124,39 @@ jobs:
           df -h /
           # A cold build needs room for Gradle, CMake and the signed APK.
           test "$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')" -ge 12582912 || { echo "Insufficient disk space (need at least 12 GiB free)"; exit 1; }
-      - name: Build signed APK locally (no Expo cloud build)
-        timeout-minutes: 85
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          EAS_LOCAL_BUILD_ARTIFACTS_DIR: ${{ runner.temp }}/tabo-local-artifacts
-          EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/tabo-local-work
-          GRADLE_OPTS: -Dorg.gradle.daemon=false
+      - name: Verify actual Laravel API before compiling
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/tabo-local-artifacts" "$RUNNER_TEMP/tabo-local-work"
-          npx --yes eas-cli whoami
-          npx --yes eas-cli project:info
-          # Report resources without dumping process arguments or signing credentials.
-          (while sleep 120; do date -u; free -h; df -h "$RUNNER_TEMP"; ps -eo comm,rss --sort=-rss | head -12 || true; done) &
-          monitor=$!
-          trap 'kill "$monitor" 2>/dev/null || true' EXIT
-          npx --yes eas-cli build --local --platform android --profile preview --non-interactive --output "$RUNNER_TEMP/tabo-local-artifacts/Tabo.apk"
-          test -s "$RUNNER_TEMP/tabo-local-artifacts/Tabo.apk"
+          origin="${EXPO_PUBLIC_API_ORIGIN%/}"
+          curl --fail --silent --show-error --max-time 20 --proto '=https' "$origin/up" >/dev/null
+          curl --fail --silent --show-error --max-time 20 --proto '=https' -H 'Accept: application/json' "$origin/api/v1/catalog?view=stores" | jq -e '.shops | type=="array"' >/dev/null
+          test "$(curl --silent --show-error --max-time 20 --proto '=https' -H 'Accept: application/json' -o /dev/null -w '%{http_code}' "$origin/api/v1/orders")" = 401
+      - name: Generate Android native project and compile release APK
+        timeout-minutes: 70
+        run: |
+          set -euo pipefail
+          npx expo prebuild --platform android --no-install --clean
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease
+      - name: Sign APK with permanent GitHub-managed Tabo keystore
+        env:
+          TABO_ANDROID_KEYSTORE_BASE64: ${{ secrets.TABO_ANDROID_KEYSTORE_BASE64 }}
+          TABO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.TABO_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          key="$RUNNER_TEMP/tabo-signing.p12"
+          aligned="$RUNNER_TEMP/tabo-aligned.apk"
+          trap 'rm -f "$key" "$aligned"' EXIT
+          printf '%s' "$TABO_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env TABO_ANDROID_KEYSTORE_PASSWORD -alias tabo >/dev/null
+          mapfile -t apks < <(find android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          mkdir -p "$RUNNER_TEMP/tabo-local-artifacts"
+          "$BT/zipalign" -P 16 -f 4 "${apks[0]}" "$aligned"
+          "$BT/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias tabo --ks-pass env:TABO_ANDROID_KEYSTORE_PASSWORD --key-pass env:TABO_ANDROID_KEYSTORE_PASSWORD --out "$RUNNER_TEMP/tabo-local-artifacts/Tabo.apk" "$aligned"
       - name: Verify package, signing identity and upgrade version
         env:
           TRUSTED_SIGNER: ${{ vars.TABO_ANDROID_SIGNER_SHA256 }}
@@ -176,10 +194,11 @@ jobs:
               badging=(p/f'{label}-badging.txt').read_text()
               package=re.search(r"package: name='([^']+)' versionCode='(\d+)'",badging)
               assert package and package[1]=='online.ritzreno.tabo','Incorrect package'
+              assert 'application-debuggable' not in badging,'APK must not be debuggable'
               assert int(re.search(r"sdkVersion:'(\d+)'",badging)[1])<=34,'Android 14 must remain supported'
               return int(package[2])
           version=check('candidate')
-          assert version>0
+          assert version==int(os.environ['TABO_ANDROID_VERSION_CODE']) and 0<version<=2100000000
           if (p/'baseline-badging.txt').exists():
               assert version>check('baseline'),'Version must increase'
           print(f'Package verified, versionCode={version}, signer={trusted}')
@@ -218,4 +237,4 @@ jobs:
           retention-days: 14
       - name: Clean ephemeral signing workspace
         if: always()
-        run: rm -rf "$RUNNER_TEMP/tabo-local-work" "$RUNNER_TEMP/tabo-local-artifacts" "$RUNNER_TEMP/tabo-baseline"
+        run: rm -rf "$RUNNER_TEMP/tabo-signing.p12" "$RUNNER_TEMP/tabo-aligned.apk" "$RUNNER_TEMP/tabo-local-artifacts" "$RUNNER_TEMP/tabo-baseline"

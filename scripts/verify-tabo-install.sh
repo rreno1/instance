@@ -18,6 +18,11 @@ adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 12
 adb shell pidof "$package"
 adb logcat -d -b crash > "$RUNNER_TEMP/tabo-crash.txt"
+adb logcat -d -s AndroidRuntime:E ReactNativeJS:E > "$RUNNER_TEMP/tabo-runtime-errors.txt"
+if grep -Eq 'FATAL EXCEPTION|ReactNativeJS.*Error:' "$RUNNER_TEMP/tabo-runtime-errors.txt"; then
+  cat "$RUNNER_TEMP/tabo-runtime-errors.txt"
+  exit 1
+fi
 if grep -F "$package" "$RUNNER_TEMP/tabo-crash.txt"; then
   echo 'Tabo crashed during startup.'
   exit 1

@@ -23,7 +23,7 @@ jobs:
     env:
       CI: 'true'
       TABO_EXPO_PROJECT_ID: ${{ vars.TABO_EXPO_PROJECT_ID }}
-      EXPO_PUBLIC_API_ORIGIN: ${{ vars.TABO_API_ORIGIN }}
+      EXPO_PUBLIC_API_ORIGIN: ${{ vars.TABO_API_ORIGIN || 'https://deft-gray-finch-93.hostingersite.com' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,14 +33,16 @@ jobs:
           node-version: '22.23.5'
       - name: Validate settings without revealing secrets
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          TABO_ANDROID_KEYSTORE_BASE64: ${{ secrets.TABO_ANDROID_KEYSTORE_BASE64 }}
+          TABO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.TABO_ANDROID_KEYSTORE_PASSWORD }}
           RELEASE_TOKEN: ${{ secrets.TABO_RELEASE_TOKEN }}
           TRUSTED_SIGNER: ${{ vars.TABO_ANDROID_SIGNER_SHA256 }}
         run: |
           node - <<'JS'
           const checks = [
-            ['Expo project UUID', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(process.env.TABO_EXPO_PROJECT_ID||'')],
-            ['Expo access token present', !!process.env.EXPO_TOKEN],
+            ['Optional Expo project UUID', !process.env.TABO_EXPO_PROJECT_ID || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(process.env.TABO_EXPO_PROJECT_ID)],
+            ['Permanent Android keystore present', !!process.env.TABO_ANDROID_KEYSTORE_BASE64],
+            ['Keystore password present', !!process.env.TABO_ANDROID_KEYSTORE_PASSWORD],
             ['Release token present', !!process.env.RELEASE_TOKEN],
             ['Android signing certificate SHA-256 format', /^[0-9a-f]{64}$/i.test((process.env.TRUSTED_SIGNER||'').replace(/:/g,''))]
           ];
@@ -53,6 +55,25 @@ jobs:
           for(const [name,ok] of checks) console.log(name+': '+(ok?'PASS':'MISSING OR INVALID'));
           if(checks.some(([,ok])=>!ok)) process.exitCode=1;
           JS
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify stored signing identity without building
+        env:
+          TABO_ANDROID_KEYSTORE_BASE64: ${{ secrets.TABO_ANDROID_KEYSTORE_BASE64 }}
+          TABO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.TABO_ANDROID_KEYSTORE_PASSWORD }}
+          TRUSTED_SIGNER: ${{ vars.TABO_ANDROID_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/tabo-preflight.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$TABO_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key"
+          actual="$(keytool -exportcert -keystore "$key" -storetype PKCS12 -storepass:env TABO_ANDROID_KEYSTORE_PASSWORD -alias tabo | sha256sum | cut -d' ' -f1)"
+          expected="$(printf '%s' "$TRUSTED_SIGNER" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test "$actual" = "$expected" || { echo 'Tabo signing certificate mismatch'; exit 1; }
+          echo 'Permanent signing certificate verified.'
       - name: Install locked dependencies and check source (no export or build)
         run: |
           npm ci --no-audit --no-fund
@@ -66,14 +87,18 @@ jobs:
           assert.equal(cfg.slug,'tabo');
           assert.equal(cfg.android.package,'online.ritzreno.tabo');
           assert.equal(cfg.ios.bundleIdentifier,'online.ritzreno.tabo');
-          assert.equal(cfg.extra.eas.projectId,process.env.TABO_EXPO_PROJECT_ID);
-          assert.equal(cfg.updates.url,'https://u.expo.dev/'+process.env.TABO_EXPO_PROJECT_ID);
-          assert.equal(cfg.runtimeVersion.policy,'fingerprint');
+          if (process.env.TABO_EXPO_PROJECT_ID) {
+            assert.equal(cfg.extra.eas.projectId,process.env.TABO_EXPO_PROJECT_ID);
+            assert.equal(cfg.updates.url,'https://u.expo.dev/'+process.env.TABO_EXPO_PROJECT_ID);
+            assert.equal(cfg.runtimeVersion.policy,'fingerprint');
+            assert.equal(cfg.updates.requestHeaders['expo-channel-name'],'preview');
+          } else assert.equal(cfg.updates.enabled,false);
           const eas=require('./eas.json');
           for(const name of ['preview','production']) assert.equal(eas.build[name].channel,name);
           console.log('Tabo native identity and OTA channel configuration passed.');
           JS
-      - name: Verify Expo project access (read only)
+      - name: Verify optional Expo OTA project access (read only)
+        if: vars.TABO_EXPO_PROJECT_ID != ''
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
@@ -91,7 +116,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
-      ORIGIN: ${{ vars.TABO_API_ORIGIN }}
+      ORIGIN: ${{ vars.TABO_API_ORIGIN || 'https://deft-gray-finch-93.hostingersite.com' }}
     steps:
       - name: Check HTTPS health and API responses without mutating data
         shell: bash
