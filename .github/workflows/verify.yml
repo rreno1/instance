@@ -91,7 +91,7 @@ jobs:
       - name: Resolve dependencies
         id: install
         run: |
-          if test -f package-lock.json; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          npm ci --no-audit --no-fund
       - name: Audit dependencies
         if: steps.install.outcome == 'success'
         run: npm audit --audit-level=moderate --json | tee npm-audit.json
@@ -108,13 +108,13 @@ jobs:
           npx expo export --platform android --output-dir dist/android
           npx expo export --platform ios --output-dir dist/ios
           node -e 'const fs=require("fs"),p=require("path"),z=require("zlib");function files(d){return fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(p.join(d,e.name)):[p.join(d,e.name)]);} const report={};for(const platform of ["android","ios"]){const all=files("dist/"+platform),bundles=all.filter(f=>/\.(hbc|js|bundle)$/.test(f));if(!bundles.length)throw Error("No bundle "+platform);report[platform]={export_bytes:all.reduce((n,f)=>n+fs.statSync(f).size,0),bundles:bundles.map(f=>({file:f,bytes:fs.statSync(f).size,gzip_bytes:z.gzipSync(fs.readFileSync(f)).length}))};}fs.writeFileSync("bundle-size.json",JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));'
-      - name: Compile Android debug APK (no distribution)
+      - name: Compile Android release APK and AAB (no distribution)
         if: '!cancelled() && steps.types.outcome == ''success'' && steps.export.outcome == ''success'''
         run: |
           npx expo prebuild --platform android --no-install
           cd android
-          ./gradlew :app:assembleDebug --no-daemon
-          stat -c '%s bytes %n' app/build/outputs/apk/debug/app-debug.apk | tee ../apk-size.txt
+          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
+          find app/build/outputs -type f \( -name '*.apk' -o -name '*.aab' \) -exec stat -c '%s bytes %n' {} \; | tee ../apk-size.txt
       - name: Save mobile evidence
         if: always()
         uses: actions/upload-artifact@v4
