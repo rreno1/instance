@@ -1,8 +1,10 @@
 import {apiUrl} from './url';
 
 export class ApiError extends Error {
-  constructor(message:string, readonly status:number) {super(message);}
+  constructor(message:string, readonly status:number,readonly code?:string) {super(message);}
 }
+let unauthorized:((token:string)=>void)|undefined;
+export function onUnauthorized(callback:((token:string)=>void)|undefined){unauthorized=callback;}
 export async function request<T>(path:string, token?:string, method='GET', body?:unknown):Promise<T> {
   const abort = new AbortController();
   const timer = setTimeout(()=>abort.abort(), 20000);
@@ -14,8 +16,9 @@ export async function request<T>(path:string, token?:string, method='GET', body?
     if(response.status===204) return undefined as T;
     const data = await response.json().catch(()=>null);
     if (!response.ok) {
+      if(response.status===401&&token)unauthorized?.(token);
       const first = data?.errors ? Object.values(data.errors)[0] : null;
-      throw new ApiError(Array.isArray(first) && typeof first[0]==='string' ? first[0] : typeof data?.message==='string' && response.status<500 ? data.message : 'Request failed. Please try again.',response.status);
+      throw new ApiError(Array.isArray(first) && typeof first[0]==='string' ? first[0] : typeof data?.message==='string' && response.status<500 ? data.message : 'Request failed. Please try again.',response.status,typeof data?.code==='string'?data.code:undefined);
     }
     if (!data) throw new Error('The server response was incomplete. Please retry.');
     return data as T;

@@ -4,7 +4,7 @@ One native app for existing customer, store and admin roles, using Expo and Reac
 
 ## Current status
 
-Customer Explore, store menu and cart use the Laravel catalog and order APIs. Explore is store-first; the welcome banner and up to four available stores form a manually swipeable carousel. Customer Orders now includes active/history lists, order details, payment status, protected wallet QR and transfer-reference reporting for existing eligible orders, and completed-order reviews. Messages includes a paginated inbox, order conversations, sending and read markers. New wallet checkout remains disabled until the store-side verification interface is implemented. Cash checkout uses the Laravel order API. Native customer sign-in and cart/retry state are session-only; account recovery, secure durable session and interrupted-submission recovery, store/admin workspaces, and build/device verification remain release blockers. No fake data or direct MySQL connections.
+Customer Explore, store menu and cart use the Laravel catalog and order APIs. Explore is store-first; the welcome banner and up to four available stores form a manually swipeable carousel. Customer Orders now includes active/history lists, order details, payment status, protected wallet QR and transfer-reference reporting for existing eligible orders, and completed-order reviews. Messages includes a paginated inbox, order conversations, sending and read markers. New wallet checkout remains disabled until the store-side verification interface is implemented. Cash checkout uses the Laravel order API. Customer registration, email verification, password reset by pasting the original HTTPS link, onboarding and profile editing use existing Laravel endpoints. Bearer tokens and unresolved order payloads are stored in OS secure storage; public cart data uses local device storage. Pending requests are persisted before submission and retried with the same request ID. Automatic recovery-link opening, store/admin workspaces, dependency installation and build/device verification remain release blockers. No fake data or direct MySQL connections.
 
 ## Setup
 
@@ -25,4 +25,4 @@ Use Node 22 and the Expo SDK 55-compatible dependency set. Install dependencies,
 - `src/core/api/`: shared HTTPS endpoint configuration.
 - `src/core/theme/` and `src/core/format/`: common design tokens and formatting.
 - `src/features/catalog/`: catalog types, API adapter, state hook and Explore/store/cart screens.
-- `src/features/customer/`: customer order and conversation screens using the shared API request helper. Future role workspaces reuse the API without duplicating Laravel rules.
+- `src/features/customer/`: customer account, persistence, order and conversation screens using the shared API request helper. Future role workspaces reuse the API without duplicating Laravel rules.

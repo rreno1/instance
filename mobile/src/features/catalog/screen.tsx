@@ -9,18 +9,12 @@ import {formatMoney} from '../../core/format/money';
 import {colors as c} from '../../core/theme/colors';
 import {useCatalog} from './use-catalog';
 import type {Product, Shop} from './types';
+import type {Basket,Payment,Method,Session,Pending} from '../customer/types';
+import {CustomerAccount} from '../customer/account';
+import {useCustomerState} from '../customer/state';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 type Tab = 'Explore' | 'Orders' | 'Messages' | 'Account';
-type Line = {product:Product;quantity:number};
-type Basket = {shop:Shop;lines:Line[]};
-type Payment = 'cash'|'e_wallet';
-type Method = 'pickup'|'delivery';
-type User = {id:number;name:string;email:string;role:string;onboarding_complete:boolean};
-type Profile = {name:string;phone:string;address:string|null;payment_preference:Payment};
-type Session = {user:User;token:string;profile:Profile|null};
-type OrderInput = {shop_id:number;items:{id:number;quantity:number}[];method:Method;payment_method:Payment;phone:string;delivery_address?:string;expected_total_cents:number;request_id:string};
-type Pending = {input:OrderInput;userId:number};
 const subtotal = (basket:Basket|null) => basket?.lines.reduce((n,l)=>n+l.product.price_cents*l.quantity,0) ?? 0;
 const count = (basket:Basket|null) => basket?.lines.reduce((n,l)=>n+l.quantity,0) ?? 0;
 const fulfillment = (shop:Shop) => [shop.offers_pickup?'Pickup':null,shop.offers_delivery?'Delivery':null].filter(Boolean).join(' & ');
@@ -93,7 +87,7 @@ function Field({label,value,onChange,placeholder,secret=false,phone=false,email=
 function Choice({label,icon,selected,onPress,disabled=false}:{label:string;icon:IconName;selected:boolean;onPress:()=>void;disabled?:boolean}) {
   return <Pressable accessibilityRole="radio" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={[s.choice,selected&&s.selected,disabled&&s.disabled]}><Icon name={icon} color={selected?c.brand:c.muted}/><Text style={selected?s.link:s.label}>{label}</Text></Pressable>;
 }
-function Cart({basket,change,back,more,session,signIn,updateSession,onSuccess,replaceBasket,pending,setPending,busy,setBusy}:{basket:Basket|null;change:(shop:Shop,p:Product,n:number)=>void;back:()=>void;more:(shop:Shop)=>void;session:Session|null;signIn:()=>void;updateSession:(s:Session)=>void;onSuccess:()=>void;replaceBasket:(b:Basket|null)=>void;pending:Pending|null;setPending:(p:Pending|null)=>void;busy:boolean;setBusy:(b:boolean)=>void}) {
+function Cart({basket,change,back,more,session,signIn,onSuccess,replaceBasket,pending,setPending,busy,setBusy}:{basket:Basket|null;change:(shop:Shop,p:Product,n:number)=>void;back:()=>void;more:(shop:Shop)=>void;session:Session|null;signIn:()=>void;onSuccess:()=>Promise<void>;replaceBasket:(b:Basket|null)=>void;pending:Pending|null;setPending:(p:Pending|null)=>Promise<void>;busy:boolean;setBusy:(b:boolean)=>void}) {
   const [method,setMethod]=useState<Method>(basket?.shop.offers_pickup?'pickup':'delivery');
   const [payment,setPayment]=useState<Payment>('cash');
   const [phone,setPhone]=useState(session?.profile?.phone??'');
@@ -107,11 +101,13 @@ function Cart({basket,change,back,more,session,signIn,updateSession,onSuccess,re
   async function place() {
     if(!basket||gate.current||!basket.lines.length)return;
     if(!session){signIn();return;}
+    if(!session.profile&&!pending){signIn();return;}
     if(!pending&&payment==='e_wallet'){setError('Wallet checkout is not open until stores can verify payments. Choose cash.');return;}
     if(pending&&pending.userId!==session.user.id){setError('Sign in with the account that submitted this order before retrying.');return;}
     if(!pending&&(phone.replace(/\D/g,'').length<7||(method==='delivery'&&address.trim().length<8))){setError('Enter a valid contact number and delivery address if required.');return;}
     gate.current=true;setBusy(true);setError('');
     let submission=pending;
+    let journalSaved=!!pending, sent=false;
     try {
       if(!submission){
         const url=apiUrl('/api/v1/catalog/cart');
@@ -122,17 +118,17 @@ function Cart({basket,change,back,more,session,signIn,updateSession,onSuccess,re
         const lines=basket.lines.flatMap(l=>{const p=shop?.items.find(x=>x.id===l.product.id);return p?[{product:p,quantity:l.quantity}]:[];});
         const changed=!shop||lines.length!==basket.lines.length||lines.some((l,i)=>l.product.price_cents!==basket.lines[i].product.price_cents)||shop.delivery_fee_cents!==basket.shop.delivery_fee_cents||shop.offers_pickup!==basket.shop.offers_pickup||shop.offers_delivery!==basket.shop.offers_delivery||shop.supports_wallet!==basket.shop.supports_wallet;
         if(changed){replaceBasket(shop&&lines.length?{shop,lines}:null);if(shop){setMethod(shop.offers_pickup?'pickup':'delivery');if(!shop.supports_wallet)setPayment('cash');}setError('Store availability or prices changed. Review your updated cart.');return;}
-        if(!session.profile){
-          const result=await request<{profile:Profile}>('/api/v1/customer/profile',session.token,'PUT',{name:session.user.name,phone:phone.trim(),address:address.trim()||null,payment_preference:payment});
-          updateSession({...session,profile:result.profile});
-        }
         submission={userId:session.user.id,input:{shop_id:basket.shop.id,items:basket.lines.map(l=>({id:l.product.id,quantity:l.quantity})),method,payment_method:payment,phone:phone.trim(),...(method==='delivery'?{delivery_address:address.trim()}:{}),expected_total_cents:total,request_id:Crypto.randomUUID()}};
-        setPending(submission);
+        await setPending(submission);journalSaved=true;
       }
+      sent=true;
       await request('/api/v1/orders',session.token,'POST',submission.input);
-      setPending(null);onSuccess();
+      await onSuccess();
     }catch(e){
-      if(e instanceof ApiError&&[400,403,404,409,422].includes(e.status)){if(!pending)setPending(null);}
+      if(!sent&&submission&&!journalSaved){setError('Could not securely save this order. Nothing was submitted. Try again.');return;}
+      if(e instanceof ApiError&&[400,403,404,409,422].includes(e.status)&&!pending&&journalSaved){
+        try{await setPending(null);}catch{setError('Could not clear the saved order. Retry the same order to recover.');return;}
+      }
       if(e instanceof ApiError&&e.status===401){setError('Your session expired. Sign in again and retry the same order.');return;}
       setError(submission&&(!(e instanceof ApiError)||e.status>=500||e.status===429||!!pending)?'Order outcome is not confirmed. Retry the same order without changing your cart. '+message(e):message(e));
     }finally{gate.current=false;setBusy(false);}
@@ -153,44 +149,19 @@ function Cart({basket,change,back,more,session,signIn,updateSession,onSuccess,re
         <View style={s.divider}/><View style={s.between}><Text style={s.muted}>Subtotal</Text><Text style={s.price}>{formatMoney(subtotal(basket))}</Text></View>
         {displayedMethod==='delivery'&&<View style={s.between}><Text style={s.muted}>Delivery fee</Text><Text style={s.price}>{formatMoney(fee)}</Text></View>}
         <View style={s.between}><Text style={s.label}>Total</Text><Text style={s.heading}>{formatMoney(pending?.input.expected_total_cents??total)}</Text></View>
+        {!!pending&&<Text style={s.muted}>An earlier checkout is awaiting confirmation. Retry the same order with the original customer account.</Text>}
         {!!error&&<Text accessibilityRole="alert" style={s.muted}>{error}</Text>}
         {pending&&session&&<Pressable onPress={signIn} disabled={busy} style={s.linkButton}><Text style={s.link}>Account / sign in again</Text></Pressable>}
       </>}
     </ScrollView>
-    {basket&&<View style={s.bottom}><Primary disabled={busy||(!pending&&payment==='e_wallet')} label={busy?'Checking order…':!session?'Sign in to place order':pending?'Retry same order':'Place order'} onPress={()=>void place()}/></View>}
+    {basket&&<View style={s.bottom}><Primary disabled={busy||(!pending&&payment==='e_wallet')} label={busy?'Checking order…':!session?'Sign in to place order':!session.profile&&!pending?'Complete your profile':pending?'Retry same order':'Place order'} onPress={()=>void place()}/></View>}
   </KeyboardAvoidingView>;
 }
-function Account({session,onSession,onDone}:{session:Session|null;onSession:(s:Session|null)=>void;onDone:()=>void}) {
-  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  const gate=useRef(false);
-  async function login(){
-    if(gate.current)return;
-    gate.current=true;setBusy(true);setError('');
-    try{
-      const result=await request<{user:User;token:string}>('/api/v1/auth/login',undefined,'POST',{email,password});
-      setPassword('');
-      if(result.user.role!=='customer'){await request('/api/v1/auth/logout',result.token,'POST').catch(()=>{});throw new ApiError('Use a customer account for this workspace.',403);}
-      const data=await request<{profile:Profile|null}>('/api/v1/customer/profile',result.token);
-      onSession({user:result.user,token:result.token,profile:data.profile});onDone();
-    }catch(e){setError(message(e));}finally{setBusy(false);gate.current=false;}
-  }
-  async function logout(){
-    if(!session||gate.current)return;
-    gate.current=true;setBusy(true);setError('');
-    try{await request('/api/v1/auth/logout',session.token,'POST');onSession(null);}catch(e){if(e instanceof ApiError&&e.status===401)onSession(null);else setError(message(e));}finally{setBusy(false);gate.current=false;}
-  }
-  return <ScrollView style={s.fill} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled">
-    <Text style={s.heading}>Account</Text>
-    {session?<><Text style={s.itemTitle}>{session.user.name}</Text><Text style={s.muted}>{session.user.email}</Text><Primary label="Sign out" disabled={busy} onPress={()=>void logout()}/></>:<>
-      <Text style={s.muted}>Sign in with your verified customer account.</Text>
-      <Field label="Email" value={email} onChange={setEmail} email/><Field label="Password" value={password} onChange={setPassword} secret/>
-      <Primary label={busy?'Signing in…':'Sign in'} disabled={busy||!email.trim()||!password} onPress={()=>void login()}/>
-    </>}
-    {!!error&&<Text accessibilityRole="alert" style={s.muted}>{error}</Text>}
-  </ScrollView>;
-}
 export function CatalogScreen() {
-  const [tab,setTab]=useState<Tab>('Explore'),[shop,setShop]=useState<Shop|null>(null),[cart,setCart]=useState(false),[basket,setBasket]=useState<Basket|null>(null),[session,setSession]=useState<Session|null>(null),[returnCart,setReturnCart]=useState(false),[pending,setPending]=useState<Pending|null>(null),[busy,setBusy]=useState(false);
+  const [tab,setTab]=useState<Tab>('Explore'),[shop,setShop]=useState<Shop|null>(null),[cart,setCart]=useState(false),[returnCart,setReturnCart]=useState(false),[busy,setBusy]=useState(false);
+  const {basket,setBasket,session,setSession,pending,persistPending,finishOrder,ready,storageError,retry,signOut}=useCustomerState();
+  const openedRecovery=useRef(false);
+  useEffect(()=>{if(ready&&!openedRecovery.current){openedRecovery.current=true;if(pending)setCart(true);}},[ready,pending]);
   function back(){if(busy)return;if(cart){setCart(false);return;}if(shop){setShop(null);return;}setTab('Explore');}
   useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(cart||shop||tab!=='Explore'){back();return true;}return false;});return()=>sub.remove();},[cart,shop,tab,busy]);
   function openStore(value:Shop){setShop(value);setCart(false);setTab('Explore');}
@@ -199,7 +170,7 @@ export function CatalogScreen() {
     if(busy||pending||product.shop_id!==owner.id||quantity<0||quantity>25)return;
     if(basket&&basket.shop.id!==owner.id){
       if(quantity===0)return;
-      Alert.alert('Start a new cart?','Your cart can contain products from only one store.',[{text:'Cancel',style:'cancel'},{text:'Replace cart',style:'destructive',onPress:()=>setBasket({shop:owner,lines:[{product,quantity:1}]})}]);return;
+      Alert.alert('Start a new cart?','Your cart can contain products from only one store.',[{text:'Cancel',style:'cancel'},{text:'Replace cart',style:'destructive',onPress:()=>setBasket(previous=>pending?previous:{shop:owner,lines:[{product,quantity:1}]})}]);return;
     }
     setBasket(previous=>{
       const lines=previous?.lines??[];
@@ -209,10 +180,11 @@ export function CatalogScreen() {
       return remaining.length?{shop:owner,lines:remaining}:null;
     });
   }
-  if(cart)return <Cart basket={basket} change={change} back={back} more={openStore} session={session} signIn={signIn} updateSession={setSession} onSuccess={()=>{setBasket(null);setCart(false);setShop(null);setTab('Orders');Alert.alert('Order placed','Your store will review the order.');}} replaceBasket={setBasket} pending={pending} setPending={setPending} busy={busy} setBusy={setBusy}/>;
+  if(!ready)return <View style={[s.fill,s.list]}><Text style={s.heading}>tabo.</Text>{storageError?<><Text accessibilityRole="alert" style={s.muted}>{storageError}</Text><Primary label="Try again" onPress={retry}/></>:<ActivityIndicator color={c.brand}/>}</View>;
+  if(cart)return <Cart key={session?.user.id??'guest'} basket={basket} change={change} back={back} more={openStore} session={session} signIn={signIn} onSuccess={async()=>{await finishOrder();setCart(false);setShop(null);setTab('Orders');Alert.alert('Order placed','Your store will review the order.');}} replaceBasket={setBasket} pending={pending} setPending={persistPending} busy={busy} setBusy={setBusy}/>;
   if(shop&&tab==='Explore')return <StoreMenu key={shop.id} shop={shop} basket={basket} change={change} back={back} openCart={()=>setCart(true)} locked={busy||!!pending}/>;
   return <View style={s.fill}>
-    {tab==='Explore'?<Explore openStore={openStore} openCart={()=>setCart(true)} items={count(basket)}/>:tab==='Account'?<Account session={session} onSession={setSession} onDone={()=>{if(returnCart){setReturnCart(false);setCart(true);}else setTab('Account');}}/>:<CustomerActivity key={tab} tab={tab} token={session?.token} onSignIn={()=>setTab('Account')}/>}
+    {tab==='Explore'?<Explore openStore={openStore} openCart={()=>setCart(true)} items={count(basket)}/>:tab==='Account'?<CustomerAccount session={session} onSession={setSession} onSignOut={signOut} onDone={()=>{if(returnCart){setReturnCart(false);setCart(true);}else setTab('Account');}}/>:<CustomerActivity key={tab+':'+(session?.user.id??'guest')} tab={tab} token={session?.token} onSignIn={()=>setTab('Account')}/>}
     <View style={s.nav}>{tabs.map(t=><Pressable key={t.name} accessibilityRole="tab" accessibilityState={{selected:tab===t.name}} onPress={()=>{setTab(t.name);setShop(null);setReturnCart(false);}} style={s.navItem}><Icon name={t.icon} color={tab===t.name?c.brand:c.muted}/><Text style={[s.navText,{color:tab===t.name?c.brand:c.muted}]}>{t.name}</Text></Pressable>)}</View>
   </View>;
 }

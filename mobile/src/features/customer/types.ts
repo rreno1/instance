@@ -1,0 +1,10 @@
+import type {Product,Shop} from '../catalog/types';
+export type Line = {product:Product;quantity:number};
+export type Basket = {shop:Shop;lines:Line[]};
+export type Payment = 'cash'|'e_wallet';
+export type Method = 'pickup'|'delivery';
+export type User = {id:number;name:string;email:string;role:string;onboarding_complete:boolean;email_verified?:boolean};
+export type Profile = {name:string;phone:string;address:string|null;payment_preference:Payment};
+export type Session = {user:User;token:string;profile:Profile|null};
+export type OrderInput = {shop_id:number;items:{id:number;quantity:number}[];method:Method;payment_method:Payment;phone:string;delivery_address?:string;expected_total_cents:number;request_id:string};
+export type Pending = {input:OrderInput;userId:number};

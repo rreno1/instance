@@ -11,6 +11,9 @@
     "ios": {
       "bundleIdentifier": "online.ritzreno.tabo",
       "supportsTablet": true
-    }
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
   }
 }
