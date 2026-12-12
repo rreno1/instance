@@ -50,6 +50,8 @@ final class Order extends Model
                 'shop_id' => $order->shop_id, 'shop_name' => $order->shop_name,
                 'method' => $order->method, 'currency' => $order->currency, 'created_at' => $order->created_at,
                 'has_review' => $reviewed->has($order->id), 'payment_preference' => $order->payment_preference,
+                'can_review' => ! $seller && $order->status === 'completed' && $activeShops->has($order->shop_id) && ! $reviewed->has($order->id),
+                'delivery_address' => $order->delivery_address,
                 'pickup_address' => $order->pickup_address,
                 'subtotal_cents' => (int) $order->subtotal_cents, 'delivery_fee_cents' => (int) $order->delivery_fee_cents,
                 'can_report_payment' => ! $seller && self::canPay($order, $activeShops->has($order->shop_id)),

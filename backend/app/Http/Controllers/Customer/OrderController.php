@@ -41,6 +41,31 @@ final class OrderController
         return response()->json($receipt, $created ? 201 : 200);
     }
 
+    // Close an uncertain submission under the same buyer lock as order placement.
+    // A late arrival with this request ID can never create a second order.
+    public function resolve(Request $request): JsonResponse
+    {
+        $input = $request->validate(['request_id' => ['required', 'uuid']]);
+        $buyer = $request->user()->id;
+        $id = strtolower($input['request_id']);
+
+        $result = DB::transaction(function () use ($buyer, $id): array {
+            DB::table('users')->where('id', $buyer)->lockForUpdate()->firstOrFail();
+            $existing = DB::table('orders')->where(['buyer_id' => $buyer, 'request_id' => $id])->first();
+            if ($existing) {
+                return ['resolution' => 'placed', 'order' => Order::receipt($existing)];
+            }
+
+            DB::table('closed_order_requests')->insertOrIgnore([
+                'buyer_id' => $buyer, 'request_id' => $id, 'created_at' => now(),
+            ]);
+
+            return ['resolution' => 'closed'];
+        }, 3);
+
+        return response()->json($result)->header('Cache-Control', 'private, no-store');
+    }
+
     private function place(int $buyer, array $input): array
     {
         $input['shop_id'] = (int) $input['shop_id'];
@@ -64,8 +89,16 @@ final class OrderController
             if ($old) {
                 abort_unless(hash_equals($old->request_hash, $hash), 409, 'That request ID belongs to a different order.');
 
+                if (isset($input['expected_total_cents']) && (int) $input['expected_total_cents'] !== (int) $old->total_cents) {
+                    abort(409, 'That request ID belongs to an order with a different total.');
+                }
+
                 return [Order::receipt($old), false];
             }
+
+            abort_if(DB::table('closed_order_requests')->where([
+                'buyer_id' => $buyer, 'request_id' => $input['request_id'],
+            ])->exists(), 409, 'This order request was closed. Review your cart and start a new order.');
 
             $shop = DB::table('shops')->where('id', $input['shop_id'])->lockForUpdate()->first();
             if (! $shop || $shop->status !== 'approved' || ! $shop->onboarded_at || ! $shop->is_open || (int) $shop->owner_id === $buyer) {

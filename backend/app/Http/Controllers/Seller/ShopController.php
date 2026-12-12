@@ -60,6 +60,24 @@ final class ShopController
         return response()->json(['shop' => $shop]);
     }
 
+    public function toggle(Request $request): JsonResponse
+    {
+        $input = $request->validate(['is_open' => ['required', 'boolean']]);
+
+        return DB::transaction(function () use ($request, $input): JsonResponse {
+            $shop = $this->shop($request->user()->id, true);
+            if ($input['is_open'] && ((! $shop->offers_pickup && ! $shop->offers_delivery) || ($shop->offers_pickup && ! $shop->pickup_address))) {
+                throw ValidationException::withMessages(['is_open' => 'Complete your fulfillment settings before opening.']);
+            }
+            DB::table('shops')->where('id', $shop->id)->update(['is_open' => (bool) $input['is_open'], 'updated_at' => now()]);
+            $shop = $this->shop($request->user()->id);
+            $shop->has_wallet_qr = $shop->wallet_qr_path !== null;
+            unset($shop->wallet_qr_path);
+
+            return response()->json(['shop' => $shop])->header('Cache-Control', 'private, no-store');
+        }, 3);
+    }
+
     public function createItem(Request $request): JsonResponse
     {
         return $this->saveItem($request, null);
@@ -73,11 +91,15 @@ final class ShopController
     private function saveItem(Request $request, ?int $id): JsonResponse
     {
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
+            'name' => [$id === null ? 'required' : 'sometimes', 'required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:1000'],
-            'price_cents' => ['required', 'integer', 'min:1', 'max:100000000'],
-            'is_available' => ['required', 'boolean'],
+            'price_cents' => [$id === null ? 'required' : 'sometimes', 'required', 'integer', 'min:1', 'max:100000000'],
+            'is_available' => [$id === null ? 'required' : 'sometimes', 'required', 'boolean'],
         ]);
+
+        if ($input === []) {
+            throw ValidationException::withMessages(['item' => 'Provide at least one product field to update.']);
+        }
 
         return DB::transaction(function () use ($request, $input, $id): JsonResponse {
             $shop = $this->shop($request->user()->id, true);

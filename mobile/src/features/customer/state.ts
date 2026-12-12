@@ -43,7 +43,7 @@ async function writeJournal(key:string,data:Journal){
   }catch(e){for(let i=0;i<written;i++)await SecureStore.deleteItemAsync(key+'.'+id+'.'+i,options).catch(()=>{});throw e;}
 }
 function publicBasket(basket:Basket|null):Basket|null{
-  return basket?{shop:{...basket.shop,items:[]},lines:basket.lines}:null;
+  return basket?{shop:{...basket.shop,items:[],description:null},lines:basket.lines.map(line=>({...line,product:{...line.product,description:null}}))}:null;
 }
 export function useCustomerState(){
   const [basket,setBasket]=useState<Basket|null>(null),[session,setSessionValue]=useState<Session|null>(null),[pending,setPending]=useState<Pending|null>(null),[ready,setReady]=useState(false),[storageError,setStorageError]=useState(''),[attempt,setAttempt]=useState(0);

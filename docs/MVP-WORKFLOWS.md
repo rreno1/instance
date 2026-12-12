@@ -8,7 +8,7 @@ Laravel and MySQL are authoritative. The native application uses the versioned L
 2. Enter the six-digit email code on the same registration screen, then sign in. If you leave before verifying, sign in with the password you chose to resume.
 3. Complete the customer profile and choose cash or e-wallet as an order-payment preference. This is not a payment: Tabo never asks for card numbers, wallet credentials or PINs and never processes charges.
 4. Open the storefront, browse products, then place a single-store order from Cart. A store sets pickup and may offer its own delivery. Tabo does not assign riders or manage delivery in this MVP.
-5. Use order history and the private order thread. A completed order is eligible for one store review.
+5. Use order history and the private order thread. A completed order from an approved store is eligible for one store review. An uncertain checkout can be retried with the same request ID, or resolved by the original customer; the server recovers an existing order or closes that request ID before cart editing resumes.
 
 ## Store
 

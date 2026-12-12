@@ -6,7 +6,7 @@ import {request,message} from '../../core/api/request';
 import {formatMoney} from '../../core/format/money';
 import {colors as c} from '../../core/theme/colors';
 
-type Order={id:number;shop_name:string;status:string;method:'pickup'|'delivery';total_cents:number;subtotal_cents:number;delivery_fee_cents:number;pickup_address:string|null;payment_preference:'cash'|'e_wallet';wallet_payment_status:string|null;wallet_reference:string|null;can_report_payment:boolean;has_review:boolean;items:{menu_item_id:number;item_name:string;quantity:number;unit_price_cents:number}[]};
+type Order={id:number;shop_name:string;status:string;method:'pickup'|'delivery';total_cents:number;subtotal_cents:number;delivery_fee_cents:number;pickup_address:string|null;payment_preference:'cash'|'e_wallet';wallet_payment_status:string|null;wallet_reference:string|null;can_report_payment:boolean;has_review:boolean;can_review:boolean;delivery_address:string|null;items:{menu_item_id:number;item_name:string;quantity:number;unit_price_cents:number}[]};
 type Thread={order_id:number;shop_name:string;unread_count:number};
 type ChatMessage={id:number;body:string;mine:boolean;is_notice:boolean;created_at:string};
 type ChatPage={messages:ChatMessage[];next_before:number|null;can_send:boolean};
@@ -45,10 +45,10 @@ function Wallet({order,token,onChanged}:{order:Order;token:string;onChanged:()=>
     {order.wallet_reference&&<Text style={s.muted}>Reference: {order.wallet_reference}</Text>}
     {order.wallet_payment_status==='not_found'&&<Text style={s.muted}>Check your original transfer. Do not send another payment.</Text>}
     {order.can_report_payment&&<>
-      <Text style={s.muted}>Transfer exactly {formatMoney(order.total_cents)} to the store using your wallet app. Tabo does not process the transfer.</Text>
-      {qr?<Image source={{uri:qr}} style={s.qr} resizeMode="contain" accessibilityLabel="Store payment QR code"/>:<Button label={loading?'Loading QR…':'Show payment QR'} disabled={loading||busy} onPress={()=>void loadQr()}/>}
+      <Text style={s.muted}>{order.wallet_payment_status==='not_found'?'Report the corrected reference from your original transfer of '+formatMoney(order.total_cents)+'. Do not transfer again.':'Transfer exactly '+formatMoney(order.total_cents)+' to the store using your wallet app. Tabo does not process the transfer.'}</Text>
+      {order.wallet_payment_status==='not_found'?null:qr?<Image source={{uri:qr}} style={s.qr} resizeMode="contain" accessibilityLabel="Store payment QR code"/>:<Button label={loading?'Loading QR…':'Show payment QR'} disabled={loading||busy} onPress={()=>void loadQr()}/>}
       <TextInput accessibilityLabel="Wallet transaction reference" placeholder="Transaction reference" placeholderTextColor={c.muted} autoCapitalize="characters" autoCorrect={false} maxLength={64} value={reference} onChangeText={setReference} style={s.input}/>
-      <Button label={busy?'Reporting…':'Report payment'} disabled={busy||loading||reference.trim().length<5} onPress={()=>Alert.alert('Confirm payment report','Have you already transferred the exact amount to the store? This does not send money.',[{text:'Cancel',style:'cancel'},{text:'Report',onPress:()=>void report()}])}/>
+      <Button label={busy?'Reporting…':'Report payment'} disabled={busy||loading||!(/^[A-Z0-9-]{5,64}$/i.test(reference.trim())&&reference.trim().replace(/-/g,'').length>=5)} onPress={()=>Alert.alert('Confirm payment report','Have you already transferred the exact amount to the store? This does not send money.',[{text:'Cancel',style:'cancel'},{text:'Report',onPress:()=>void report()}])}/>
     </>}
     <ErrorText value={error}/>
   </View>;
@@ -64,12 +64,13 @@ function Review({order,token,onChanged}:{order:Order;token:string;onChanged:()=>
 function OrderDetail({order,token,back,onChat,onChanged,loading,error}:{order:Order;token:string;back:()=>void;onChat:()=>void;onChanged:()=>void;loading:boolean;error:string}){
   return <View style={s.fill}><Header title={'Order #'+order.id} back={back}/><ScrollView contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={onChanged} tintColor={c.brand}/>}>
     <Text style={s.heading}>{order.shop_name}</Text><Text style={s.status}>{status(order)}</Text><Text style={s.muted}>{order.method==='pickup'?'Pickup':'Delivery'}</Text>
-    {order.pickup_address&&<Text style={s.muted}>{order.pickup_address}</Text>}
+    {order.method==='pickup'&&order.pickup_address&&<Text style={s.muted}>{order.pickup_address}</Text>}
+    {order.method==='delivery'&&order.delivery_address&&<Text style={s.muted}>{order.delivery_address}</Text>}
     <View style={s.divider}/>{order.items.map(item=><View style={s.between} key={item.menu_item_id}><Text style={[s.title,s.fill]}>{item.quantity} × {item.item_name}</Text><Text style={s.title}>{formatMoney(item.quantity*item.unit_price_cents)}</Text></View>)}
     <View style={s.divider}/><Amount label="Subtotal" value={order.subtotal_cents}/><Amount label="Delivery fee" value={order.delivery_fee_cents}/><Amount label="Total" value={order.total_cents} strong/>
     <View style={s.divider}/>{order.payment_preference==='e_wallet'?<Wallet key={order.id} order={order} token={token} onChanged={onChanged}/>:<View style={s.section}><Text style={s.title}>Payment</Text><Text style={s.muted}>Cash</Text></View>}
     <View style={s.divider}/><Button label="Message store" onPress={onChat}/>
-    {order.status==='completed'&&!order.has_review&&<Review key={order.id} order={order} token={token} onChanged={onChanged}/>}
+    {order.can_review&&!order.has_review&&<Review key={order.id} order={order} token={token} onChanged={onChanged}/>}
     {order.has_review&&<Text style={s.muted}>Review submitted.</Text>}
     <ErrorText value={error}/>
   </ScrollView></View>;
@@ -83,13 +84,14 @@ export function Conversation({thread,token,back}:{thread:Thread;token:string;bac
     if(gate.current)return;gate.current=true;setLoading(true);setError('');
     try{const result=await request<ChatPage>(path+(before?'?before='+before:''),token);if(!alive.current)return;
       setRows(previous=>[...new Map([...(before?result.messages:previous),...(before?previous:result.messages)].map(m=>[m.id,m])).values()].sort((a,b)=>a.id-b.id));
-      if(before||!result.messages.length||rows.length===0)setCursor(result.next_before);
+      if(before||rows.length===0)setCursor(result.next_before);
+      else if(result.messages.length&&rows.length&&result.messages[0].id>rows[rows.length-1].id){setRows(result.messages);setCursor(result.next_before);}
       setCanSend(result.can_send);
       if(!before){const last=result.messages[result.messages.length-1];if(last)await request(path+'/read',token,'POST',{through_id:last.id});scroll.current?.scrollToEnd({animated:false});}
     }catch(e){if(alive.current)setError(message(e));}finally{gate.current=false;if(alive.current)setLoading(false);}
   },[path,token,rows.length]);
   useEffect(()=>{alive.current=true;void load();return()=>{alive.current=false;};},[path,token]);
-  async function send(){if(sendGate.current||!canSend||!draft.trim())return;sendGate.current=true;setSending(true);setError('');const body=draft.trim();try{const result=await request<{message:ChatMessage}>(path,token,'POST',{body});if(!alive.current)return;setRows(previous=>[...new Map([...previous,result.message].map(m=>[m.id,m])).values()].sort((a,b)=>a.id-b.id));setDraft('');scroll.current?.scrollToEnd({animated:true});}catch(e){if(alive.current){setError('Message not confirmed. Refresh before sending again. '+message(e));void load();}}finally{sendGate.current=false;if(alive.current)setSending(false);}}
+  async function send(){if(sendGate.current||!canSend||!draft.trim())return;sendGate.current=true;setSending(true);setError('');const body=draft.trim();try{const result=await request<{message:ChatMessage}>(path,token,'POST',{body});if(!alive.current)return;setRows(previous=>[...new Map([...previous,result.message].map(m=>[m.id,m])).values()].sort((a,b)=>a.id-b.id));setDraft('');scroll.current?.scrollToEnd({animated:true});}catch(e){if(alive.current){setError('Message not confirmed. Refresh before sending again. '+message(e));}}finally{sendGate.current=false;if(alive.current)setSending(false);}}
   return <KeyboardAvoidingView style={s.fill} behavior={Platform.OS==='ios'?'padding':undefined}>
     <Header title={thread.shop_name} back={back}/><Text style={[s.muted,s.subtitle]}>Order #{thread.order_id}</Text>
     <ScrollView ref={scroll} style={s.fill} contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>void load()} tintColor={c.brand}/>}>

@@ -7,7 +7,12 @@ export async function getCatalog(query: string, after: number | null, signal: Ab
   else url.searchParams.set('shop_id', String(shopId));
   if (query.trim()) url.searchParams.set('q', query.trim().slice(0, 80));
   if (after !== null) url.searchParams.set('after', String(after));
-  const response = await fetch(url.toString(), {signal, headers: {Accept: 'application/json'}});
+  const controller=new AbortController();
+  const cancel=()=>controller.abort();
+  if(signal.aborted)cancel();else signal.addEventListener('abort',cancel,{once:true});
+  const timer=setTimeout(cancel,20000);
+  try {
+  const response = await fetch(url.toString(), {signal:controller.signal, headers: {Accept: 'application/json'}});
   if (!response.ok) throw new Error('Could not load the market. Please try again.');
   const page = await response.json() as CatalogPage;
   if (!page || !Array.isArray(page.shops) || page.shops.some(shop => !shop || !Array.isArray(shop.items)) ||
@@ -15,4 +20,5 @@ export async function getCatalog(query: string, after: number | null, signal: Ab
     throw new Error('Could not read the market response.');
   }
   return page;
+  } finally {clearTimeout(timer);signal.removeEventListener('abort',cancel);}
 }

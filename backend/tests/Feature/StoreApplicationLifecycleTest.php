@@ -75,6 +75,11 @@ final class StoreApplicationLifecycleTest extends TestCase
         $this->patchJson($status, ['status' => 'rejected'])->assertConflict();
         $this->assertDatabaseHas('shops', ['id' => $shop->id, 'status' => 'approved', 'onboarded_at' => null, 'is_open' => false]);
 
+        $this->actingAs($owner)->postJson('/api/v1/store/onboarding', array_replace($this->onboarding(), [
+            'contact_phone' => '-------',
+        ]))->assertUnprocessable()->assertJsonValidationErrors('contact_phone');
+        $this->assertNull(DB::table('shops')->where('id', $shop->id)->value('onboarded_at'));
+
         $url = $this->actingAs($owner)->postJson('/api/v1/store/onboarding', $this->onboarding())
             ->assertOk()->assertJsonPath('shop.is_open', false)->json('shop.profile_image_url');
         $this->assertNotNull(DB::table('shops')->where('id', $shop->id)->value('onboarded_at'));

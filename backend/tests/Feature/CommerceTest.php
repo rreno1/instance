@@ -60,6 +60,12 @@ final class CommerceTest extends TestCase
         $item = $this->postJson('/api/v1/seller/menu', [
             'name' => 'Rice', 'price_cents' => 12500, 'is_available' => true,
         ])->assertCreated()->json('item.id');
+        $this->patchJson('/api/v1/seller/menu/'.$item, ['is_available' => false])->assertOk()
+            ->assertJsonPath('item.name', 'Rice')->assertJsonPath('item.price_cents', 12500);
+        $this->patchJson('/api/v1/seller/menu/'.$item, ['is_available' => true])->assertOk();
+        $this->patchJson('/api/v1/seller/shop', ['is_open' => false])->assertOk();
+        $this->assertDatabaseHas('shops', ['id' => $shop, 'name' => 'Example Kitchen', 'delivery_fee_cents' => 6000, 'is_open' => false]);
+        $this->patchJson('/api/v1/seller/shop', ['is_open' => true])->assertOk();
         $this->getJson('/api/v1/catalog')->assertJsonPath('shops.0.items.0.id', $item);
         $request = ['shop_id' => $shop, 'method' => 'delivery', 'items' => [['id' => $item, 'quantity' => 2]],
             'phone' => '09123456789', 'delivery_address' => '1 Example Street', 'note' => 'At the gate',
@@ -68,11 +74,27 @@ final class CommerceTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('expected_total_cents');
         $this->assertDatabaseCount('orders', 0);
         $request['expected_total_cents'] = 31000;
+        $closed = (string) Str::uuid();
+        $this->postJson('/api/v1/orders/resolve-request', ['request_id' => $closed])
+            ->assertOk()->assertJsonPath('resolution', 'closed');
+        $this->postJson('/api/v1/orders/resolve-request', ['request_id' => $closed])
+            ->assertOk()->assertJsonPath('resolution', 'closed');
+        $this->postJson('/api/v1/orders', array_replace($request, ['request_id' => $closed]))
+            ->assertConflict();
+        $this->assertDatabaseCount('orders', 0);
+        $otherBuyer = User::factory()->create();
+        CustomerProfile::create(['customer_id' => $otherBuyer->id, 'name' => 'Other', 'phone' => '09123456789', 'payment_preference' => 'cash']);
+        $this->actingAs($otherBuyer)->postJson('/api/v1/orders/resolve-request', ['request_id' => $request['request_id']])->assertOk()->assertJsonPath('resolution', 'closed');
+        $this->actingAs($buyer);
         $order = $this->actingAs($buyer)->postJson('/api/v1/orders', $request)
             ->assertCreated()->assertJsonPath('total_cents', 31000)->json('id');
         $this->postJson('/api/v1/orders', $request)->assertOk()->assertJsonPath('id', $order);
+        $this->postJson('/api/v1/orders', array_replace($request, ['expected_total_cents' => 30000]))->assertConflict();
+        $this->postJson('/api/v1/orders/resolve-request', ['request_id' => $request['request_id']])
+            ->assertOk()->assertJsonPath('resolution', 'placed')->assertJsonPath('order.id', $order);
         $this->assertDatabaseCount('orders', 1);
         $this->getJson('/api/v1/orders')->assertJsonMissingPath('orders.0.phone')
+            ->assertJsonPath('orders.0.delivery_address', '1 Example Street')
             ->assertJsonPath('orders.0.payment_preference', 'cash');
 
         $this->actingAs($seller)->getJson('/api/v1/seller/orders')
@@ -85,6 +107,9 @@ final class CommerceTest extends TestCase
             $this->patchJson("/api/v1/seller/orders/{$order}/status", ['status' => $status])
                 ->assertOk()->assertJsonPath('status', $status);
         }
-        $this->actingAs($buyer)->getJson('/api/v1/orders')->assertJsonPath('orders.0.status', 'completed');
+        $this->actingAs($buyer)->getJson('/api/v1/orders')->assertJsonPath('orders.0.status', 'completed')->assertJsonPath('orders.0.can_review', true);
+        DB::table('shops')->where('id', $shop)->update(['status' => 'suspended']);
+        $this->getJson('/api/v1/orders')->assertJsonPath('orders.0.can_review', false);
+        $this->postJson('/api/v1/orders/'.$order.'/review', ['rating' => 5])->assertConflict();
     }
 }

@@ -66,6 +66,9 @@ final class StoreApplicationController
             'wallet_qr' => ['nullable', ...WalletPaymentController::IMAGE_RULES],
             'wallet_owner_confirmed' => ['exclude_without:wallet_qr', 'accepted'],
         ]);
+        if (strlen(preg_replace('/\D/', '', $input['contact_phone'])) < 7) {
+            throw ValidationException::withMessages(['contact_phone' => 'Enter a contact number with at least seven digits.']);
+        }
         if (! $input['offers_pickup'] && ! $input['offers_delivery']) {
             throw ValidationException::withMessages(['offers_pickup' => 'Select pickup, store delivery, or both.']);
         }

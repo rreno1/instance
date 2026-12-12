@@ -99,6 +99,7 @@ test('seller work queue keeps older wallet reports visible without returning unb
             'shop_name' => 'Busy Store',
             'method' => 'pickup',
             'phone' => '00000000000',
+            'status' => $i <= 2 ? 'accepted' : 'placed',
             'payment_preference' => $i <= 2 ? 'e_wallet' : 'cash',
             'wallet_payment_status' => $i <= 2 ? 'reported' : null,
             'subtotal_cents' => 5000,
@@ -107,9 +108,9 @@ test('seller work queue keeps older wallet reports visible without returning unb
         ]);
     }
     $this->actingAs($seller)->getJson('/api/v1/seller/orders')->assertOk()
-        ->assertJsonCount(100, 'orders')->assertJsonPath('orders.0.id', 2)
-        ->assertJsonPath('orders.1.id', 1)->assertJsonPath('orders.2.id', 105)
-        ->assertJsonPath('orders.99.id', 8);
+        ->assertJsonCount(100, 'orders')->assertJsonPath('orders.0.id', 1)
+        ->assertJsonPath('orders.1.id', 2)->assertJsonPath('orders.2.id', 3)
+        ->assertJsonPath('orders.99.id', 100);
 });
 
 

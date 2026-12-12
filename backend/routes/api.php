@@ -52,6 +52,7 @@ Route::prefix('api/v1')->middleware('throttle:120,1')->group(function (): void {
         Route::middleware(EnsureCustomerOnboarded::class)->group(function (): void {
             Route::get('orders', [CustomerOrderController::class, 'index']);
             Route::post('orders', [CustomerOrderController::class, 'store']);
+            Route::post('orders/resolve-request', [CustomerOrderController::class, 'resolve'])->middleware('throttle:12,1,order-resolve');
             Route::get('orders/{order}/payment-qr', [WalletPaymentController::class, 'image'])->whereNumber('order');
             Route::post('orders/{order}/payment-report', [WalletPaymentController::class, 'report'])->middleware('throttle:12,1,wallet-report')->whereNumber('order');
             Route::post('orders/{order}/review', [StoreReviewController::class, 'store'])->whereNumber('order');
@@ -70,6 +71,7 @@ Route::prefix('api/v1')->middleware('throttle:120,1')->group(function (): void {
             Route::patch('orders/{order}/status', [SellerOrderController::class, 'update'])->whereNumber('order');
             Route::get('shop', [SellerShopController::class, 'show']);
             Route::put('shop', [SellerShopController::class, 'update']);
+            Route::patch('shop', [SellerShopController::class, 'toggle']);
             Route::post('menu', [SellerShopController::class, 'createItem']);
             Route::patch('menu/{item}', [SellerShopController::class, 'updateItem'])->whereNumber('item');
             Route::get('reviews', [StoreReviewController::class, 'index']);

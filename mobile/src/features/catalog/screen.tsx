@@ -97,6 +97,7 @@ function Cart({basket,change,back,more,session,signIn,onSuccess,replaceBasket,pe
   const [error,setError]=useState('');
   const gate=useRef(false);
   const locked=busy||!!pending;
+  const privateRecovery=!!pending&&session?.user.id!==pending.userId;
   const displayedMethod=pending?.input.method??method, displayedPayment=pending?.input.payment_method??payment;
   const fee=displayedMethod==='delivery'?(basket?.shop.delivery_fee_cents??0):0;
   const total=subtotal(basket)+fee;
@@ -105,7 +106,7 @@ function Cart({basket,change,back,more,session,signIn,onSuccess,replaceBasket,pe
     if(!session){signIn();return;}
     if(!session.profile&&!pending){signIn();return;}
     if(pending&&pending.userId!==session.user.id){setError('Sign in with the account that submitted this order before retrying.');return;}
-    if(!pending&&(phone.replace(/\D/g,'').length<7||(method==='delivery'&&address.trim().length<8))){setError('Enter a valid contact number and delivery address if required.');return;}
+    if(!pending&&(phone.trim().length>30||!/^[0-9+() .-]+$/.test(phone.trim())||phone.replace(/\D/g,'').length<7||(method==='delivery'&&(address.trim().length<8||address.trim().length>500)))){setError('Enter a valid contact number and delivery address if required.');return;}
     gate.current=true;setBusy(true);setError('');
     let submission=pending;
     let journalSaved=!!pending, sent=false;
@@ -134,6 +135,21 @@ function Cart({basket,change,back,more,session,signIn,onSuccess,replaceBasket,pe
       setError(submission&&(!(e instanceof ApiError)||e.status>=500||e.status===429||!!pending)?'Order outcome is not confirmed. Retry the same order without changing your cart. '+message(e):message(e));
     }finally{gate.current=false;setBusy(false);}
   }
+  async function resolvePending(){
+    if(!pending||!session||session.user.id!==pending.userId||gate.current)return;
+    gate.current=true;setBusy(true);setError('');
+    try{
+      const result=await request<{resolution:'placed'|'closed'}>('/api/v1/orders/resolve-request',session.token,'POST',{request_id:pending.input.request_id});
+      if(result.resolution==='placed'){await onSuccess();}
+      else if(result.resolution==='closed'){await setPending(null);setMethod(basket?.shop.offers_pickup?'pickup':'delivery');setPayment('cash');setError('Previous request closed. Review the cart before placing a new order.');}
+      else setError('Order resolution was not confirmed. Try again.');
+    }catch(e){setError(message(e));}
+    finally{gate.current=false;setBusy(false);}
+  }
+  if(privateRecovery)return <View style={s.fill}>
+    <View style={[s.header,s.headerLeft]}><IconButton name="arrow-back" label="Back" onPress={back} disabled={busy}/><Text style={s.heading}>Cart</Text></View>
+    <View style={s.list}><Text style={s.muted}>An earlier checkout needs confirmation. Sign in with the original customer account to recover it.</Text><Primary label={session?'Switch account':'Sign in'} onPress={signIn} disabled={busy}/></View>
+  </View>;
   return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={s.fill}>
     <View style={[s.header,s.headerLeft]}><IconButton name="arrow-back" label="Back" onPress={back} disabled={busy}/><Text style={s.heading}>Cart</Text></View>
     <ScrollView style={s.fill} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled">
@@ -152,7 +168,7 @@ function Cart({basket,change,back,more,session,signIn,onSuccess,replaceBasket,pe
         <View style={s.between}><Text style={s.label}>Total</Text><Text style={s.heading}>{formatMoney(pending?.input.expected_total_cents??total)}</Text></View>
         {!!pending&&<Text style={s.muted}>An earlier checkout is awaiting confirmation. Retry the same order with the original customer account.</Text>}
         {!!error&&<Text accessibilityRole="alert" style={s.muted}>{error}</Text>}
-        {pending&&session&&<Pressable onPress={signIn} disabled={busy} style={s.linkButton}><Text style={s.link}>Account / sign in again</Text></Pressable>}
+        {pending&&session&&<><Pressable disabled={busy} style={s.linkButton} onPress={()=>Alert.alert('Resolve earlier checkout?','If the order already exists, it will be recovered. Otherwise the old request will be closed so you can edit your cart safely.',[{text:'Cancel',style:'cancel'},{text:'Resolve',onPress:()=>void resolvePending()}])}><Text style={s.link}>Resolve previous request</Text></Pressable><Pressable onPress={signIn} disabled={busy} style={s.linkButton}><Text style={s.link}>Account / sign in again</Text></Pressable></>}
       </>}
     </ScrollView>
     {basket&&<View style={s.bottom}><Primary disabled={busy} label={busy?'Checking order…':!session?'Sign in to place order':!session.profile&&!pending?'Complete your profile':pending?'Retry same order':'Place order'} onPress={()=>void place()}/></View>}
@@ -161,6 +177,7 @@ function Cart({basket,change,back,more,session,signIn,onSuccess,replaceBasket,pe
 export function CatalogScreen() {
   const [tab,setTab]=useState<Tab>('Explore'),[shop,setShop]=useState<Shop|null>(null),[cart,setCart]=useState(false),[returnCart,setReturnCart]=useState(false),[busy,setBusy]=useState(false);
   const {basket,setBasket,session,setSession,pending,persistPending,finishOrder,ready,storageError,retry,signOut}=useCustomerState();
+  const visibleBasket=pending&&session?.user.id!==pending.userId?null:basket;
   const openedRecovery=useRef(false);
   useEffect(()=>{if(ready&&!openedRecovery.current){openedRecovery.current=true;if(pending&&(!session||session.user.role==='customer'))setCart(true);}},[ready,pending,session?.user.role]);
   function back(){if(busy)return;if(cart){setCart(false);return;}if(shop){setShop(null);return;}setTab('Explore');}
@@ -185,9 +202,9 @@ export function CatalogScreen() {
   if(session?.user.role==='admin')return <AdminWorkspace key={session.user.id} session={session} onSignOut={signOut}/>;
   if(session?.user.role==='store')return <StoreWorkspace key={session.user.id} session={session} onSignOut={signOut}/>;
   if(cart)return <Cart key={session?.user.id??'guest'} basket={basket} change={change} back={back} more={openStore} session={session} signIn={signIn} onSuccess={async()=>{await finishOrder();setCart(false);setShop(null);setTab('Orders');Alert.alert('Order placed','Your store will review the order.');}} replaceBasket={setBasket} pending={pending} setPending={persistPending} busy={busy} setBusy={setBusy}/>;
-  if(shop&&tab==='Explore')return <StoreMenu key={shop.id} shop={shop} basket={basket} change={change} back={back} openCart={()=>setCart(true)} locked={busy||!!pending}/>;
+  if(shop&&tab==='Explore')return <StoreMenu key={shop.id} shop={shop} basket={visibleBasket} change={change} back={back} openCart={()=>setCart(true)} locked={busy||!!pending}/>;
   return <View style={s.fill}>
-    {tab==='Explore'?<Explore openStore={openStore} openCart={()=>setCart(true)} items={count(basket)}/>:tab==='Account'?<CustomerAccount session={session} onSession={setSession} onSignOut={signOut} onDone={()=>{if(returnCart){setReturnCart(false);setCart(true);}else setTab('Account');}}/>:<CustomerActivity key={tab+':'+(session?.user.id??'guest')} tab={tab} token={session?.token} onSignIn={()=>setTab('Account')}/>}
+    {tab==='Explore'?<Explore openStore={openStore} openCart={()=>setCart(true)} items={count(visibleBasket)}/>:tab==='Account'?<CustomerAccount session={session} onSession={setSession} onSignOut={signOut} onDone={()=>{if(returnCart){setReturnCart(false);setCart(true);}else setTab('Account');}}/>:<CustomerActivity key={tab+':'+(session?.user.id??'guest')} tab={tab} token={session?.token} onSignIn={()=>setTab('Account')}/>}
     <View style={s.nav}>{tabs.map(t=><Pressable key={t.name} accessibilityRole="tab" accessibilityState={{selected:tab===t.name}} onPress={()=>{setTab(t.name);setShop(null);setReturnCart(false);}} style={s.navItem}><Icon name={t.icon} color={tab===t.name?c.brand:c.muted}/><Text style={[s.navText,{color:tab===t.name?c.brand:c.muted}]}>{t.name}</Text></Pressable>)}</View>
   </View>;
 }
